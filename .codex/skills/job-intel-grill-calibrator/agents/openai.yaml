@@ -1,0 +1,4 @@
+display_name: Job Intel Grill Calibrator
+short_description: Calibrate job-intel source and scoring preferences one question at a time.
+default_prompt: Use this skill to interrogate and refine the job-intelligence knowledge-base plan, asking one evidence-backed calibration question at a time.
+

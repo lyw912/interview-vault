@@ -1,0 +1,88 @@
+# 环境与开发前准备
+
+## 必需工具
+
+- Windows PowerShell。
+- Git。
+- `uv`。
+- Python 3.12+，优先由 `uv` 自动管理。
+
+本机检查结果：
+
+- `uv` 已可用。
+- Docker 已可用。
+- `python --version` 未直接返回可用版本；项目会通过 `uv sync` 准备 `.venv`。
+
+## 不需要 Docker 数据库
+
+v1 使用 SQLite，数据库文件默认是：
+
+```text
+data/job_intel.db
+```
+
+因此开发前不需要启动 PostgreSQL/MySQL/Redis。Docker 暂时只作为后续隔离外部 worker、浏览器环境或工具服务的备用能力。
+
+## 安装依赖
+
+```powershell
+uv sync
+```
+
+常用开发命令：
+
+```powershell
+uv run job-intel --help
+uv run uvicorn job_intel.app.api:app --reload
+uv run pytest
+uv run ruff check .
+uv run ruff format .
+```
+
+Playwright 是可选 fallback：
+
+```powershell
+uv sync --extra playwright
+uv run playwright install chromium
+```
+
+只有在真实平台需要登录修复、JS 渲染或问题诊断时才安装浏览器。
+
+## Secrets
+
+复制 `.env.example` 为 `.env` 后再填真实值。不要提交 `.env`。
+
+推荐把 cookies/session/API key 放到 repo 外：
+
+```text
+%USERPROFILE%\.job-intel\secrets\
+```
+
+仓库中不得提交：
+
+- cookies。
+- passwords。
+- API keys。
+- Playwright storage state。
+- 私密页面完整 raw HTML。
+
+## Live Tests
+
+真实平台测试默认关闭：
+
+```powershell
+$env:RUN_LIVE_CONNECTOR_TESTS='1'
+uv run pytest tests/live
+```
+
+live tests 必须显式开启，且不能依赖明文账号密码。
+
+## P0 前置状态
+
+完成本准备后，P0 可以直接从以下内容开始：
+
+- `src/job_intel/` 代码骨架。
+- `tests/` 测试骨架。
+- `data/archive/` 本地归档路径。
+- `calibration/batches/` 和 `calibration/decisions/` 文件协议目录。
+- root `docs/` 的产品、架构、schema、source、scoring、workflow 文档。

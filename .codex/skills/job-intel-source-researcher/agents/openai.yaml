@@ -1,0 +1,4 @@
+display_name: Job Intel Source Researcher
+short_description: Research platform connector feasibility for job and interview intelligence sources.
+default_prompt: Use this skill to evaluate a source connector, including APIs, cookie/session paths, open-source reuse, extraction fields, scoring defaults, and first implementation slice.
+

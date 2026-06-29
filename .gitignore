@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# uv / virtualenv
+.venv/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+storage_state*.json
+cookies*.json
+session*.json
+
+# Local data
+data/**
+!data/.gitkeep
+!data/archive/.gitkeep
+!data/archive/raw/.gitkeep
+!data/archive/html/.gitkeep
+!data/archive/json/.gitkeep
+!data/archive/markdown/.gitkeep
+!data/archive/pdf/.gitkeep
+!data/archive/images/.gitkeep
+!data/exports/.gitkeep
+!data/exports/obsidian/.gitkeep
+
+# Task-scoped local planning memory
+.planning/*
+!.planning/README.md
+
+# Historical preplan source, already migrated into root docs.
+preplan-job-intel-knowledge-agent/
+
+# Local agent/tool state
+.serena/
+
+# Calibration runtime outputs
+calibration/batches/*.yaml
+calibration/decisions/*.yaml
+!calibration/batches/.gitkeep
+!calibration/decisions/.gitkeep
+
+# Playwright
+playwright-report/
+test-results/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
