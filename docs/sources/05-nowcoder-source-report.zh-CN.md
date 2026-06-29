@@ -163,6 +163,22 @@
   - No LLM extraction.
   - No full comment crawling.
 
+## Question Map Outcomes
+
+- Input:
+  - A `NowcoderDetailExtraction` object from archived JSON/HTML replay.
+- Output:
+  - `target_profile` for Nowcoder interview prep.
+  - one `prep_gap` and one `prep_task` per source item when it contains extractable rounds/questions.
+  - one `interview_question_map` per round with root question, follow-ups, company, role, depth level, evidence refs, and related prep task.
+- Depth mapping:
+  - `项目深挖`, online rollback, pprof, backlog, rate limit, degradation, and similar production prompts => `production`.
+  - Go GC/GMP/source/runtime prompts => `source_code`.
+  - Other concrete interview questions => `application`.
+- Non-goals:
+  - No cross-report clustering yet.
+  - No automatic DB scan/CLI command until fetched snapshots and extracted documents are wired into this path.
+
 ## References
 
 - Nowcoder public discussion/experience pages: https://www.nowcoder.com/discuss/experience
