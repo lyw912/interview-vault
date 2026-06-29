@@ -161,6 +161,22 @@
   - No LLM extraction.
   - No full comment crawling.
 
+## Question Map Outcomes
+
+- Input:
+  - A `LeetCodeDiscussDetailExtraction` object from archived JSON/HTML replay.
+- Output:
+  - `target_profile` for LeetCode Discuss interview prep.
+  - one `prep_gap` and one `prep_task` per source item when it contains extractable sections/questions.
+  - one `interview_question_map` per section with root question, follow-ups, company, role, depth level, evidence refs, and related prep task.
+- Depth mapping:
+  - `System Design`, design prompts, ranking service, backpressure, rollback, monitoring, and production prompts => `production`.
+  - RAG/tool/prompt-injection/safety prompts stay `application` until deeper implementation evidence appears.
+  - Other concrete interview questions => `application`.
+- Non-goals:
+  - No cross-source clustering yet.
+  - No automatic DB scan/CLI command until fetched snapshots and extracted documents are wired into this path.
+
 ## References
 
 - LeetCode Discuss: https://leetcode.com/discuss/
