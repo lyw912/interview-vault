@@ -193,6 +193,11 @@ class SnapshotStatus(StrEnum):
     FAILED = "failed"
 
 
+class ArchiveRecordStatus(StrEnum):
+    PRESENT = "present"
+    ARCHIVE_MISSING = "archive_missing"
+
+
 class ExtractionConfidence(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
@@ -499,6 +504,19 @@ class FetchedSnapshot(SQLModel, table=True):
     pdf_paths_json: str = "[]"
     image_paths_json: str = "[]"
     error: str | None = None
+
+
+class ArchiveRecord(SQLModel, table=True):
+    __tablename__ = "archive_record"
+
+    id: str = Field(primary_key=True)
+    content_hash: str = Field(index=True, unique=True)
+    relative_path: str = Field(index=True, unique=True)
+    media_type: str
+    size_bytes: int
+    status: ArchiveRecordStatus = Field(default=ArchiveRecordStatus.PRESENT, index=True)
+    created_at: datetime = Field(default_factory=utc_now)
+    missing_checked_at: datetime | None = None
 
 
 class ExtractedDocument(SQLModel, table=True):

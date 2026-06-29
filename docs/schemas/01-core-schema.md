@@ -174,6 +174,20 @@ fetched_snapshot:
   error: string?
 ```
 
+## archive_record
+
+```yaml
+archive_record:
+  id: string
+  content_hash: string
+  relative_path: string
+  media_type: string
+  size_bytes: integer
+  status: present | archive_missing
+  created_at: datetime
+  missing_checked_at: datetime?
+```
+
 ## extracted_document
 
 ```yaml
