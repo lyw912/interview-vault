@@ -1,0 +1,44 @@
+{
+  "data": {
+    "records": [
+      {
+        "id": 10001,
+        "postType": "experience",
+        "title": "字节后端一面二面面经",
+        "url": "https://www.nowcoder.com/discuss/10001",
+        "summary": "一面问 Go GC、GMP、Redis 缓存一致性；二面项目深挖风控链路。",
+        "author": {
+          "name": "应届生A"
+        },
+        "company": "字节跳动",
+        "job": "后端开发",
+        "stage": "一面/二面",
+        "publishTime": 1717200000000,
+        "commentCount": 18,
+        "viewCount": 3200
+      },
+      {
+        "id": 10002,
+        "postType": "experience",
+        "title": "AI 应用工程面试复盘",
+        "url": "https://www.nowcoder.com/discuss/10002",
+        "summary": "围绕 RAG 评测、工具调用失败、Agent 监控和线上回滚展开追问。",
+        "authorName": "候选人B",
+        "company": "创业公司",
+        "job": "AI 应用工程师",
+        "stage": "技术面",
+        "publishTime": 1717286400,
+        "commentCount": 5,
+        "viewCount": 880
+      },
+      {
+        "id": 10003,
+        "postType": "ad",
+        "title": "Java 八股速成训练营",
+        "url": "https://www.nowcoder.com/discuss/10003",
+        "summary": "扫码入群领取资料，限时优惠。",
+        "authorName": "课程顾问"
+      }
+    ]
+  }
+}
