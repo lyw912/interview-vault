@@ -9,6 +9,7 @@ from job_intel.connectors.zhihu import build_zhihu_connector_from_config
 from job_intel.db.session import get_engine, init_db
 from job_intel.extraction.manual_import import ManualImportInput, import_manual_item
 from job_intel.extraction.zhihu_batch_import import import_zhihu_search_json
+from job_intel.knowledge.zhihu_outcomes import evaluate_zhihu_candidates
 
 app = typer.Typer(no_args_is_help=True, help="Local job/interview intelligence tools.")
 
@@ -90,6 +91,25 @@ def healthcheck_zhihu() -> None:
     finally:
         connector.close()
     typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("evaluate-zhihu-candidates")
+def evaluate_zhihu_candidates_command() -> None:
+    """Apply deterministic Zhihu candidate ratings and prep outcome fixtures."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    init_db(engine)
+    with Session(engine) as session:
+        outcomes = evaluate_zhihu_candidates(session)
+    tier_counts: dict[str, int] = {}
+    prep_count = 0
+    for outcome in outcomes:
+        tier = outcome.priority_decision.priority_tier.value
+        tier_counts[tier] = tier_counts.get(tier, 0) + 1
+        if outcome.prep_outcome is not None:
+            prep_count += 1
+    summary = ", ".join(f"{tier}={count}" for tier, count in sorted(tier_counts.items()))
+    typer.echo(f"evaluated: {len(outcomes)} candidates, {summary}, prep_outcomes={prep_count}")
 
 
 def main() -> None:

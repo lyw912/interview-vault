@@ -149,6 +149,23 @@
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.
 
+## Candidate Rating and Prep Outcomes
+
+- Command:
+  - `job-intel evaluate-zhihu-candidates`
+- Inputs:
+  - Existing `candidate` rows whose discovery result source is `zhihu`.
+  - Offline imports are enough; no live fetch or LLM call is required.
+- Behavior:
+  - Applies deterministic `RatingBundle` judgments with evidence spans.
+  - Updates `candidate.priority_tier`, `next_action`, `rating_json`, source-role hints, evidence-type hints, question domains, and target domains.
+  - Creates `target_profile`, `prep_gap`, `prep_task`, and interview question maps for P0/P1 examples.
+  - Keeps marketing/training-like content as P4/skip and does not create prep outcomes.
+- Current fixture examples:
+  - AI Agent interview/prep item => P1/fetch and interview question map.
+  - Go runtime/GC/pprof project deep-dive item => P0/expand and prep task.
+  - Training/paid-community item => P4/skip.
+
 ## References
 
 - MediaCrawler repository: https://github.com/NanmiCoder/MediaCrawler
