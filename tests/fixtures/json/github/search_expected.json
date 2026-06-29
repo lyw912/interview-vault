@@ -1,0 +1,26 @@
+[
+  {
+    "source_id": "github",
+    "title": "Tool calling retries lose trace context",
+    "canonical_url": "https://github.com/langchain-ai/langgraph/issues/321",
+    "snippet": "When a tool call fails and retries, trace context is lost, making production debugging hard.",
+    "author": "framework-user",
+    "platform_item_id": "issue:langchain-ai/langgraph#321"
+  },
+  {
+    "source_id": "github",
+    "title": "Go runtime pprof regression under high concurrency",
+    "canonical_url": "https://github.com/golang/go/issues/98",
+    "snippet": "pprof samples show scheduler latency spikes when goroutines exceed 100k.",
+    "author": "backend-reporter",
+    "platform_item_id": "issue:golang/go#98"
+  },
+  {
+    "source_id": "github",
+    "title": "Evaluating agent tool-use reliability in production",
+    "canonical_url": "https://github.com/openai/openai-cookbook/discussions/42",
+    "snippet": "How should we measure tool-call reliability, fallback quality, and safety guardrails?",
+    "author": "agent-builder",
+    "platform_item_id": "discussion:openai/openai-cookbook#42"
+  }
+]

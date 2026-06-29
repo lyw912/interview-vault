@@ -1,0 +1,34 @@
+{
+  "data": {
+    "search": {
+      "nodes": [
+        {
+          "__typename": "Discussion",
+          "id": "D_10001",
+          "number": 42,
+          "title": "Evaluating agent tool-use reliability in production",
+          "url": "https://github.com/openai/openai-cookbook/discussions/42",
+          "bodyText": "How should we measure tool-call reliability, fallback quality, and safety guardrails?",
+          "createdAt": "2024-06-03T00:00:00Z",
+          "updatedAt": "2024-06-04T00:00:00Z",
+          "author": {
+            "login": "agent-builder"
+          },
+          "repository": {
+            "nameWithOwner": "openai/openai-cookbook"
+          },
+          "comments": {
+            "totalCount": 9
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "discussion"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

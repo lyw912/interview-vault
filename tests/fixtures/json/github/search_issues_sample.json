@@ -1,0 +1,57 @@
+{
+  "total_count": 2,
+  "items": [
+    {
+      "id": 10001,
+      "number": 321,
+      "title": "Tool calling retries lose trace context",
+      "html_url": "https://github.com/langchain-ai/langgraph/issues/321",
+      "repository_url": "https://api.github.com/repos/langchain-ai/langgraph",
+      "user": {
+        "login": "framework-user"
+      },
+      "state": "open",
+      "labels": [
+        {
+          "name": "bug"
+        },
+        {
+          "name": "tool-calling"
+        }
+      ],
+      "body": "When a tool call fails and retries, trace context is lost, making production debugging hard.",
+      "created_at": "2024-06-01T00:00:00Z",
+      "updated_at": "2024-06-02T00:00:00Z",
+      "comments": 7
+    },
+    {
+      "id": 10002,
+      "number": 98,
+      "title": "Go runtime pprof regression under high concurrency",
+      "html_url": "https://github.com/golang/go/issues/98",
+      "repository_url": "https://api.github.com/repos/golang/go",
+      "user": {
+        "login": "backend-reporter"
+      },
+      "state": "closed",
+      "labels": [
+        {
+          "name": "Performance"
+        }
+      ],
+      "body": "pprof samples show scheduler latency spikes when goroutines exceed 100k.",
+      "created_at": "2024-05-20T00:00:00Z",
+      "updated_at": "2024-05-24T00:00:00Z",
+      "comments": 14
+    },
+    {
+      "id": 10003,
+      "number": 1,
+      "title": "How do I install Python?",
+      "html_url": "https://github.com/example/repo/issues/1",
+      "repository_url": "https://api.github.com/repos/example/repo",
+      "body": "beginner setup question",
+      "comments": 0
+    }
+  ]
+}

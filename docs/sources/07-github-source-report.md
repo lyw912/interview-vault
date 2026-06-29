@@ -1,0 +1,134 @@
+# Source: GitHub Issues, Discussions, and Search
+
+## Value
+
+- Question domains:
+  - Real engineering pain points and best practices.
+  - AI Agent framework limitations, workarounds, maintainer judgments, and release/PR evidence.
+  - Go/backend/infrastructure production tradeoffs.
+  - Evidence-chain expansion from articles and interview topics into repos, issues, PRs, and docs.
+- Target roles:
+  - AI application / Agent engineering.
+  - Go backend / distributed systems.
+  - Risk control / performance / infrastructure.
+- Expected high-value items:
+  - Maintainer issue comments explaining limitations or accepted fixes.
+  - Bug reports with reproduction, workaround, linked PR/release, and production symptoms.
+  - Discussions comparing patterns or deployment tradeoffs.
+  - Issues/PRs in LangChain, LangGraph, LlamaIndex, OpenAI SDK/examples, CrewAI, AutoGPT, Go runtime/backend infra repos.
+
+## Acquisition
+
+- Recommended mode:
+  - API-first.
+  - REST search for issues/PRs.
+  - REST issues/comments and PR/release endpoints for detail enrichment.
+  - GraphQL for Discussions where REST coverage is insufficient.
+- Auth/session:
+  - Prefer unauthenticated fixture replay and low-volume public API calls first.
+  - GitHub token is optional but recommended for rate limits.
+  - Do not store tokens in the repository.
+  - Token values must come from environment variables or repo-external secrets.
+- Search endpoint/path:
+  - REST: `GET https://api.github.com/search/issues`.
+  - REST issue detail/comments: repository issue endpoints.
+  - GraphQL: `search` and repository discussions where needed.
+- Detail fetch:
+  - Required for maintainer comments, linked PRs, labels, reactions, and timeline context.
+- Comments/media:
+  - Comments are first-class evidence when they include maintainer replies, workarounds, root cause, reproduction, or version information.
+  - Fetch comments for P0/P1 or high-expansion issues.
+- Known blockers:
+  - API rate limits.
+  - Search query limits.
+  - GraphQL schema and token scopes for Discussions.
+  - Repository rename/archive/deletion.
+
+## Reuse
+
+- Official docs:
+  - GitHub REST API search/issues/comments docs.
+  - GitHub GraphQL API docs for Discussions.
+- Open-source references:
+  - Octokit clients can be reference implementations, but core v1 can use `httpx`.
+- Reuse decision:
+  - Keep our connector interface independent.
+  - Use official API semantics and fixture replay.
+  - Do not add Octokit unless repeated API ergonomics justify it.
+
+## Extraction
+
+- Core fields:
+  - repository full name.
+  - issue/PR/discussion id and number.
+  - title.
+  - canonical URL.
+  - author login.
+  - state.
+  - labels.
+  - snippet/body excerpt.
+  - created/updated/closed time.
+  - comment count.
+  - reactions when available.
+  - raw payload archive path.
+- Source_role hints:
+  - maintainer.
+  - contributor.
+  - user_reporter.
+  - open_source_maintainer.
+  - framework_user.
+- Evidence_type hints:
+  - framework_pain_point.
+  - maintainer_comment.
+  - workaround.
+  - bug_reproduction.
+  - release_note.
+  - pr_link.
+  - production_symptom.
+  - benchmark.
+- Noise patterns:
+  - "how do I start" support questions without evidence.
+  - stale issues with no reproduction or maintainer signal.
+  - dependency installation problems unrelated to target domains.
+  - duplicate issues with no additional evidence.
+  - bot-only threads.
+
+## Scoring Defaults
+
+- Default priority:
+  - Maintainer or linked-PR issue with target-domain pain point starts P1/P0 depending on work value.
+  - User-only issue with reproduction starts P2/P1 depending on relevance.
+  - Generic support issue starts P3/P4.
+- Promotion rules:
+  - Maintainer accepted bug/limitation + workaround/release/PR => P0/P1.
+  - AI Agent framework issue involving eval, memory, tool calling, retrieval, tracing, or safety => promote.
+  - Go/runtime/backend infra issue with production symptoms, benchmark, or root cause => promote.
+  - Issue cited by a high-value article/interview item => evidence-chain expansion.
+- Demotion rules:
+  - No reproduction and no maintainer reply => P3/P4.
+  - Install/environment-only issue unrelated to target prep => P4.
+  - Bot-only stale issue => P4.
+- Expansion triggers:
+  - Linked PR/release note.
+  - Mentioned repo/package/version.
+  - Maintainer comment with workaround or design rationale.
+  - Repeated issue pattern across repos.
+
+## First Slice
+
+- Minimal query:
+  - Fixture replay for GitHub REST issue-search and GraphQL discussion-like payloads.
+- Minimal fetch:
+  - No live fetch in the first slice.
+  - Normalize fixture payload into connector `DiscoveryResult` dataclasses.
+- Acceptance criteria:
+  - Fixture parser extracts title, canonical URL, author, snippet, timestamp, platform id, repo, labels, state, comment count, and raw metadata.
+  - Unsupported/low-information records are skipped explicitly.
+  - No network access and no token are required.
+
+## References
+
+- GitHub REST Search API: https://docs.github.com/en/rest/search/search
+- GitHub REST Issues API: https://docs.github.com/en/rest/issues/issues
+- GitHub REST Issue comments API: https://docs.github.com/en/rest/issues/comments
+- GitHub GraphQL API: https://docs.github.com/en/graphql
