@@ -1,0 +1,53 @@
+{
+  "data": {
+    "ugcArticleDiscussionArticles": {
+      "articles": [
+        {
+          "uuid": "lc-10001",
+          "title": "TikTok Backend Interview Experience",
+          "slug": "tiktok-backend-interview-experience",
+          "summary": "Phone screen asked caching and rate limiting. Onsite had system design for feed ranking and Kafka backpressure.",
+          "author": {
+            "username": "candidate_a"
+          },
+          "createdAt": 1717200000,
+          "topic": "interview-experience",
+          "tags": [
+            "TikTok",
+            "Backend",
+            "System Design"
+          ],
+          "numComments": 12,
+          "viewCount": 4200,
+          "url": "/discuss/interview-experience/10001/tiktok-backend-interview-experience"
+        },
+        {
+          "id": 10002,
+          "title": "OpenAI Applied AI Engineer Interview",
+          "slug": "openai-applied-ai-engineer-interview",
+          "excerpt": "RAG evaluation, tool-call failures, safety guardrails, and product metrics were discussed.",
+          "authorUsername": "candidate_b",
+          "createdAt": "2024-06-02T00:00:00Z",
+          "topic": "interview-experience",
+          "tags": [
+            "OpenAI",
+            "AI",
+            "System Design"
+          ],
+          "numComments": 8,
+          "url": "https://leetcode.com/discuss/interview-experience/10002/openai-applied-ai-engineer-interview"
+        },
+        {
+          "id": 10003,
+          "title": "Join my paid DSA course",
+          "slug": "paid-dsa-course",
+          "summary": "Discounted bootcamp, guaranteed offer, DM me.",
+          "topic": "career",
+          "tags": [
+            "Course"
+          ]
+        }
+      ]
+    }
+  }
+}

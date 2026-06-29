@@ -1,0 +1,18 @@
+[
+  {
+    "source_id": "leetcode_discuss",
+    "title": "TikTok Backend Interview Experience",
+    "canonical_url": "https://leetcode.com/discuss/interview-experience/10001/tiktok-backend-interview-experience",
+    "snippet": "Phone screen asked caching and rate limiting. Onsite had system design for feed ranking and Kafka backpressure.",
+    "author": "candidate_a",
+    "platform_item_id": "topic:lc-10001"
+  },
+  {
+    "source_id": "leetcode_discuss",
+    "title": "OpenAI Applied AI Engineer Interview",
+    "canonical_url": "https://leetcode.com/discuss/interview-experience/10002/openai-applied-ai-engineer-interview",
+    "snippet": "RAG evaluation, tool-call failures, safety guardrails, and product metrics were discussed.",
+    "author": "candidate_b",
+    "platform_item_id": "topic:10002"
+  }
+]

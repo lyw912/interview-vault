@@ -1,0 +1,125 @@
+# Source: LeetCode Discuss
+
+## Value
+
+- Question domains:
+  - Interview question breadth across international companies.
+  - Coding question patterns, system design prompts, behavioral/interview rounds, and offer outcomes.
+  - Cross-checking English interview reports against Chinese Nowcoder reports.
+- Target roles:
+  - AI application / Agent engineering when posts mention applied ML/LLM systems.
+  - Go/backend/distributed systems when posts mention backend/system design.
+  - General backend and software engineer interviews for company-question mapping.
+- Expected high-value items:
+  - Interview experience posts with company, role, location, date, rounds, questions, and outcome.
+  - Company-tagged question lists with repeated topics.
+  - System design or project deep-dive discussions with concrete follow-ups.
+  - Comments that correct, add, or cluster interview questions.
+
+## Acquisition
+
+- Recommended mode:
+  - P3 first slice: fixture replay and parser contract.
+  - Live path: HTTP/GraphQL-like request first, with cookie/header only if needed.
+  - Playwright only for login/session repair, JS-rendered diagnostics, or anti-bot diagnosis.
+- Auth/session:
+  - Public Discuss pages may be readable without login, but pagination/search shape can change.
+  - Do not store cookies or Playwright storage state in the repository.
+  - Cookie/header values must come from repo-external secrets.
+- Search endpoint/path:
+  - Public Discuss pages expose topics under `/discuss/`.
+  - GraphQL-like topic/search payloads are commonly observed, but must be treated as unofficial and unstable.
+- Detail fetch:
+  - Detail content is required for round/question extraction.
+  - Search/list results should be discovery candidates only.
+- Comments/media:
+  - Comments can be represented as `comment_supplement`.
+  - Fetch comments only for P0/P1 items or when comments add question evidence.
+- Known blockers:
+  - Cloudflare/anti-bot, login prompts, region behavior, and route/schema changes.
+  - Company tags may be inconsistent or missing.
+  - Do not bypass captcha or access controls.
+
+## Reuse
+
+- Official docs:
+  - No stable official public Discuss ingestion API for this use case was found.
+- Open-source references:
+  - Existing LeetCode crawlers often target problem data and user submissions, not reliable Discuss interview ingestion.
+  - Some tools use GraphQL request shapes, but these are not a contract.
+- Reuse decision:
+  - Keep fixture replay independent.
+  - Avoid adding LeetCode-specific crawler dependencies unless repeated live failures justify an external worker.
+
+## Extraction
+
+- Core fields:
+  - topic id / slug.
+  - title.
+  - canonical URL.
+  - author username.
+  - excerpt/snippet.
+  - company tags.
+  - role/category tags.
+  - topic tags.
+  - created/update time.
+  - comment/reply count.
+  - vote/view/score when present.
+  - raw payload archive path.
+- Source_role hints:
+  - candidate for first-hand interview reports.
+  - interviewer when explicit.
+  - community_member for answer/comment synthesis.
+  - training_marketer for course ads and paid prep funnels.
+- Evidence_type hints:
+  - first_hand_interview.
+  - successful_interview_review.
+  - failed_interview_review.
+  - company_question_list.
+  - system_design_prompt.
+  - behavioral_interview.
+  - comment_supplement.
+  - marketing_content.
+- Noise patterns:
+  - Generic motivational posts with no questions.
+  - Low-context "OA list" reposts without company/date/role.
+  - Paid prep funnels.
+  - Duplicate company tag lists with no source evidence.
+  - Pure algorithm lists not tied to company/round/outcome.
+
+## Scoring Defaults
+
+- Default priority:
+  - First-hand company/role/round/question evidence starts P1.
+  - Discovery-only topic snippets start P2/P3 until detail fetch.
+- Promotion rules:
+  - Company + role + date + round/question list => at least P1.
+  - System design prompt with follow-ups => P0/P1 depending on target relevance.
+  - Repeated company question across English/Chinese sources => expansion and question-map candidate.
+  - AI Agent/backend/system design content tied to production or project evidence => promote.
+- Demotion rules:
+  - Marketing/training content => P4 unless manually whitelisted.
+  - Algorithm-only lists without company/round/outcome => P3/P4.
+  - Vague offer discussion without questions/prep/work evidence => P3/P4.
+- Expansion triggers:
+  - Same company/role/tag.
+  - Same question appearing across multiple reports.
+  - Links to problem pages, repos, official docs, or system design references.
+  - Comments adding corrections or round details.
+
+## First Slice
+
+- Minimal query:
+  - Fixture replay for a LeetCode Discuss GraphQL-like payload containing interview experience, system design, and noise records.
+- Minimal fetch:
+  - No live fetch in the first slice.
+  - Normalize fixture payload into connector `DiscoveryResult` dataclasses.
+- Acceptance criteria:
+  - Fixture parser extracts title, canonical URL, author, snippet, created time, platform id, and raw metadata.
+  - Unsupported/low-information records are skipped explicitly.
+  - No network access and no cookies are required.
+
+## References
+
+- LeetCode Discuss: https://leetcode.com/discuss/
+- LeetCode interview experience pages: https://leetcode.com/discuss/interview-experience/
