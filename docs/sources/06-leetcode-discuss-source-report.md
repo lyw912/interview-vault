@@ -135,6 +135,32 @@
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.
 
+## Detail Extraction Fixture Contract
+
+- Inputs:
+  - Archived detail JSON or archived HTML.
+  - No live request is required for extraction replay.
+- Output fields:
+  - title.
+  - canonical URL.
+  - author.
+  - company.
+  - role.
+  - clean text.
+  - interview rounds/sections.
+  - questions/prompts per section.
+  - high-signal comments.
+  - evidence type hints.
+- Current extraction rules:
+  - Recognize common section labels such as `Phone Screen`, `Recruiter Screen`, `Technical Round`, `Onsite`, `System Design`, `Behavioral`, and `Online Assessment`.
+  - Treat numbered lines, question-mark sentences, and prompts with `design`, `tell me`, `describe`, `explain`, `how would`, or `what happens` as question candidates.
+  - Preserve high-signal comments that add follow-up questions, idempotency/exactly-once details, prompt injection, permission, or interviewer additions.
+  - Drop low-signal comments such as `congrats`, `following`, `thanks`, and `good luck`.
+- Non-goals:
+  - No semantic clustering yet.
+  - No LLM extraction.
+  - No full comment crawling.
+
 ## References
 
 - LeetCode Discuss: https://leetcode.com/discuss/

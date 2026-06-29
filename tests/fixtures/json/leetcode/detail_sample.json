@@ -1,0 +1,19 @@
+{
+  "id": 10001,
+  "title": "TikTok Backend Interview Experience",
+  "url": "https://leetcode.com/discuss/interview-experience/10001/tiktok-backend-interview-experience",
+  "author": "candidate_a",
+  "company": "TikTok",
+  "role": "Backend Engineer",
+  "content": "Phone Screen: 1. Explain rate limiting for an API gateway. 2. How would you keep cache and database consistent? Onsite: 1. Design a feed ranking service. 2. Kafka backpressure and retry strategy. Behavioral: Tell me about a production incident.",
+  "comments": [
+    {
+      "author": "reply_a",
+      "content": "They also asked about idempotency and exactly-once semantics."
+    },
+    {
+      "author": "reply_b",
+      "content": "Congrats!"
+    }
+  ]
+}
