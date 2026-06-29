@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from job_intel import __version__
 from job_intel.config.settings import get_settings
+from job_intel.connectors.leetcode_discuss import build_leetcode_discuss_connector_from_config
 from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
 from job_intel.db.session import get_engine, init_db
@@ -99,6 +100,18 @@ def healthcheck_nowcoder() -> None:
     """Check Nowcoder connector readiness using repo-external cookie/header config."""
     settings = get_settings()
     connector = build_nowcoder_connector_from_config(secrets_dir=settings.secrets_dir)
+    try:
+        health = connector.healthcheck()
+    finally:
+        connector.close()
+    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("healthcheck-leetcode-discuss")
+def healthcheck_leetcode_discuss() -> None:
+    """Check LeetCode Discuss connector readiness using repo-external config."""
+    settings = get_settings()
+    connector = build_leetcode_discuss_connector_from_config(secrets_dir=settings.secrets_dir)
     try:
         health = connector.healthcheck()
     finally:

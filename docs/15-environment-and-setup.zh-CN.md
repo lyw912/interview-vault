@@ -140,6 +140,39 @@ uv run job-intel healthcheck-nowcoder
 
 不要把这些文件复制到仓库内。
 
+### LeetCode Cookie/Header 配置
+
+LeetCode Discuss fixture replay 不需要 cookie。只有运行 live healthcheck 或后续 live connector 时才需要外部配置。
+
+支持两种 repo 外文件：
+
+```text
+%USERPROFILE%\.job-intel\secrets\leetcode.cookie
+%USERPROFILE%\.job-intel\secrets\leetcode.headers
+```
+
+`leetcode.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
+
+`leetcode.headers` 使用普通 header 行格式：
+
+```text
+User-Agent: Mozilla/5.0 ...
+Cookie: LEETCODE_SESSION=...
+```
+
+也可以用环境变量临时提供：
+
+```powershell
+$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_LEETCODE_COOKIE="LEETCODE_SESSION=..."
+$env:JOB_INTEL_LEETCODE_USER_AGENT="Mozilla/5.0 ..."
+uv run job-intel healthcheck-leetcode-discuss
+```
+
+优先级：`JOB_INTEL_LEETCODE_COOKIE` > `leetcode.headers` > `leetcode.cookie`。
+
+不要把这些文件复制到仓库内。
+
 ## Live Tests
 
 真实平台测试默认关闭：

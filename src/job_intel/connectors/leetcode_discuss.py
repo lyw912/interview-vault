@@ -1,10 +1,262 @@
+import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
-from job_intel.connectors.base import DiscoveryResult
+import httpx
+
+from job_intel.connectors.base import (
+    CommentPolicy,
+    CommentSnapshot,
+    ConnectorCapability,
+    ConnectorHealth,
+    ConnectorStatus,
+    DiscoveryResult,
+    FetchedSnapshot,
+    NormalizedSourceItem,
+    SearchQuery,
+    SourceRef,
+)
+from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "leetcode_discuss"
 BASE_URL = "https://leetcode.com"
+GRAPHQL_ENDPOINT = "https://leetcode.com/graphql"
+DEFAULT_HEALTHCHECK_QUERY = "backend interview experience"
+LEETCODE_COOKIE_ENV = "JOB_INTEL_LEETCODE_COOKIE"
+LEETCODE_USER_AGENT_ENV = "JOB_INTEL_LEETCODE_USER_AGENT"
+LEETCODE_COOKIE_FILE = "leetcode.cookie"
+LEETCODE_HEADERS_FILE = "leetcode.headers"
+
+
+@dataclass(frozen=True)
+class LeetCodeAuthConfig:
+    cookie: str | None = None
+    user_agent: str = "job-intel-local/0.1"
+
+    @property
+    def has_auth(self) -> bool:
+        return self.cookie is not None and self.cookie.strip() != ""
+
+
+class LeetCodeDiscussConnectorError(RuntimeError):
+    def __init__(self, error_code: ConnectorErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.message = message
+
+
+class LeetCodeDiscussConnector:
+    source_id = SOURCE_ID
+    capabilities = {
+        ConnectorCapability.SEARCH,
+        ConnectorCapability.FETCH_DETAIL,
+        ConnectorCapability.FETCH_COMMENTS,
+        ConnectorCapability.NORMALIZE,
+    }
+
+    def __init__(
+        self,
+        *,
+        client: httpx.Client | None = None,
+        cookie: str | None = None,
+        user_agent: str = "job-intel-local/0.1",
+    ) -> None:
+        headers = {"User-Agent": user_agent}
+        if cookie:
+            headers["Cookie"] = cookie
+        self._owns_client = client is None
+        self.client = client or httpx.Client(headers=headers, timeout=10.0)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def search(self, query: SearchQuery) -> list[DiscoveryResult]:
+        try:
+            response = self.client.post(
+                GRAPHQL_ENDPOINT,
+                json=build_discuss_search_graphql_payload(
+                    query.query_text,
+                    limit=query.limit,
+                ),
+            )
+        except httpx.TimeoutException as exc:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.NETWORK_TIMEOUT,
+                str(exc),
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                str(exc),
+            ) from exc
+
+        if response.status_code in {401, 403}:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.AUTH_REQUIRED,
+                f"LeetCode Discuss search returned HTTP {response.status_code}",
+            )
+        if response.status_code == 429:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.RATE_LIMITED,
+                "LeetCode Discuss search returned HTTP 429",
+            )
+        if response.status_code >= 500:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                f"LeetCode Discuss search returned HTTP {response.status_code}",
+            )
+
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "LeetCode Discuss search payload is not JSON object",
+            )
+        errors = payload.get("errors")
+        if isinstance(errors, list) and errors:
+            message = _graphql_error_message(errors)
+            raise LeetCodeDiscussConnectorError(ConnectorErrorCode.SERVER_ERROR, message)
+        return normalize_discuss_topics_payload(payload)
+
+    def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        return FetchedSnapshot(
+            source_ref=ref,
+            fetch_mode="unsupported",
+            status="unsupported",
+            error="LeetCode Discuss detail fetch is not implemented in this slice",
+        )
+
+    def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
+        return CommentSnapshot(source_ref=ref, comments=[], partial=True)
+
+    def normalize(self, raw: Any) -> NormalizedSourceItem:
+        if not isinstance(raw, dict):
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "raw item must be object",
+            )
+        item_id = _item_id(raw)
+        title = _string_or_none(raw.get("title"))
+        canonical_url = _canonical_url(raw)
+        if item_id is None or title is None or canonical_url is None:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.PARSE_EMPTY,
+                "missing core fields",
+            )
+        return NormalizedSourceItem(
+            source_ref=SourceRef(
+                source_id=SOURCE_ID,
+                canonical_url=canonical_url,
+                platform_item_id=f"topic:{item_id}",
+            ),
+            title=title,
+            text=_snippet(raw),
+            metadata=raw,
+        )
+
+    def healthcheck(self) -> ConnectorHealth:
+        if self._owns_client and "Cookie" not in self.client.headers:
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=ConnectorStatus.DEGRADED,
+                checked_at=datetime.now(UTC),
+                message=(
+                    "Live LeetCode Discuss healthcheck requires external cookie/header "
+                    "configuration"
+                ),
+            )
+        try:
+            results = self.search(
+                SearchQuery(
+                    query_text=DEFAULT_HEALTHCHECK_QUERY,
+                    source_id=SOURCE_ID,
+                    limit=1,
+                )
+            )
+        except LeetCodeDiscussConnectorError as exc:
+            status = ConnectorStatus.UNAVAILABLE
+            if exc.error_code in {
+                ConnectorErrorCode.AUTH_REQUIRED,
+                ConnectorErrorCode.BLOCKED_OR_CAPTCHA,
+                ConnectorErrorCode.RATE_LIMITED,
+            }:
+                status = ConnectorStatus.DEGRADED
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=status,
+                checked_at=datetime.now(UTC),
+                message=f"{exc.error_code}: {exc.message}",
+            )
+        return ConnectorHealth(
+            source_id=SOURCE_ID,
+            status=ConnectorStatus.OK,
+            checked_at=datetime.now(UTC),
+            message=f"LeetCode Discuss search reachable; normalized {len(results)} result(s)",
+        )
+
+
+def build_discuss_search_graphql_payload(query_text: str, *, limit: int = 20) -> dict[str, Any]:
+    return {
+        "operationName": "ugcArticleDiscussionArticles",
+        "variables": {
+            "query": query_text,
+            "first": limit,
+            "orderBy": "newest",
+            "category": "interview-experience",
+        },
+        "query": (
+            "query ugcArticleDiscussionArticles($query: String!, $first: Int!) { "
+            "ugcArticleDiscussionArticles(query: $query, first: $first) { "
+            "articles { uuid id title slug summary excerpt author { username } "
+            "createdAt tags numComments viewCount url } } }"
+        ),
+    }
+
+
+def load_leetcode_auth_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> LeetCodeAuthConfig:
+    raw_env = env or os.environ
+    user_agent = raw_env.get(LEETCODE_USER_AGENT_ENV, "job-intel-local/0.1").strip()
+    cookie = raw_env.get(LEETCODE_COOKIE_ENV)
+    if cookie and cookie.strip():
+        return LeetCodeAuthConfig(cookie=cookie.strip(), user_agent=user_agent)
+    if secrets_dir is None:
+        return LeetCodeAuthConfig(user_agent=user_agent)
+
+    header_file = secrets_dir / LEETCODE_HEADERS_FILE
+    if header_file.exists():
+        headers = _read_header_file(header_file)
+        file_cookie = headers.get("cookie")
+        file_user_agent = headers.get("user-agent")
+        return LeetCodeAuthConfig(
+            cookie=file_cookie.strip() if file_cookie and file_cookie.strip() else None,
+            user_agent=file_user_agent.strip() if file_user_agent else user_agent,
+        )
+
+    cookie_file = secrets_dir / LEETCODE_COOKIE_FILE
+    if cookie_file.exists():
+        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        return LeetCodeAuthConfig(
+            cookie=file_cookie if file_cookie else None,
+            user_agent=user_agent,
+        )
+
+    return LeetCodeAuthConfig(user_agent=user_agent)
+
+
+def build_leetcode_discuss_connector_from_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> LeetCodeDiscussConnector:
+    config = load_leetcode_auth_config(secrets_dir=secrets_dir, env=env)
+    return LeetCodeDiscussConnector(cookie=config.cookie, user_agent=config.user_agent)
 
 
 def normalize_discuss_topics_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:
@@ -63,6 +315,28 @@ def _extract_topics(payload: dict[str, Any]) -> list[Any]:
         if isinstance(value, list):
             return value
     return []
+
+
+def _graphql_error_message(errors: list[Any]) -> str:
+    first = errors[0]
+    if isinstance(first, dict):
+        message = first.get("message")
+        if message:
+            return str(message)
+    return "LeetCode Discuss GraphQL error"
+
+
+def _read_header_file(path: Path) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, separator, value = stripped.partition(":")
+        if not separator:
+            continue
+        headers[key.strip().lower()] = value.strip()
+    return headers
 
 
 def _item_id(topic: dict[str, Any]) -> str | None:

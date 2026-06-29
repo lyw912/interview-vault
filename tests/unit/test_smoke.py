@@ -33,3 +33,15 @@ def test_cli_nowcoder_healthcheck_reports_missing_external_config() -> None:
     assert result.exit_code == 0
     assert "nowcoder: degraded" in result.output
     assert "requires external cookie" in result.output
+
+
+def test_cli_leetcode_discuss_healthcheck_reports_missing_external_config() -> None:
+    runner = CliRunner()
+    result = runner.invoke(
+        cli_app,
+        ["healthcheck-leetcode-discuss"],
+        env={"JOB_INTEL_SECRETS_DIR": ""},
+    )
+    assert result.exit_code == 0
+    assert "leetcode_discuss: degraded" in result.output
+    assert "requires external cookie" in result.output

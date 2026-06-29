@@ -119,6 +119,22 @@
   - Unsupported/low-information records are skipped explicitly.
   - No network access and no cookies are required.
 
+## Live Healthcheck
+
+- Command:
+  - `job-intel healthcheck-leetcode-discuss`
+- Secret/config sources:
+  - `JOB_INTEL_LEETCODE_COOKIE`.
+  - `JOB_INTEL_LEETCODE_USER_AGENT`.
+  - repo-external `leetcode.headers` or `leetcode.cookie` under `JOB_INTEL_SECRETS_DIR`.
+- Behavior:
+  - Without cookie/header config, reports `degraded` and does not attempt live search.
+  - With config, performs a low-limit GraphQL-like Discuss search for connector readiness.
+  - Maps auth, rate limit, timeout, server, and schema failures into explicit connector health messages.
+- Boundary:
+  - Healthcheck proves only current session/search reachability.
+  - It does not bypass captcha, solve login, or persist browser/session state.
+
 ## References
 
 - LeetCode Discuss: https://leetcode.com/discuss/
