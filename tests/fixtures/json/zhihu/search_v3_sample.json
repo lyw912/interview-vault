@@ -1,0 +1,47 @@
+{
+  "paging": {
+    "is_end": true,
+    "next": ""
+  },
+  "data": [
+    {
+      "type": "search_result",
+      "object": {
+        "type": "answer",
+        "id": 12345,
+        "url": "https://www.zhihu.com/question/100/answer/12345",
+        "excerpt": "讲到了 RAG eval、工具调用失败和追问链。",
+        "created_time": 1717200000,
+        "question": {
+          "title": "AI Agent 工程化面试会问什么？"
+        },
+        "author": {
+          "name": "候选人A",
+          "url_token": "candidate-a"
+        }
+      }
+    },
+    {
+      "type": "search_result",
+      "object": {
+        "type": "article",
+        "id": 67890,
+        "url": "https://zhuanlan.zhihu.com/p/67890",
+        "title": "Go 后端面试复盘",
+        "excerpt": "包含 runtime、GC、pprof 和项目深挖。",
+        "created": 1717286400,
+        "author": {
+          "name": "工程师B"
+        }
+      }
+    },
+    {
+      "type": "search_result",
+      "object": {
+        "type": "topic",
+        "id": 42,
+        "name": "不作为候选的 topic"
+      }
+    }
+  ]
+}

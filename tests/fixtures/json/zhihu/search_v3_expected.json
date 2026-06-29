@@ -1,0 +1,18 @@
+[
+  {
+    "source_id": "zhihu",
+    "title": "AI Agent 工程化面试会问什么？",
+    "canonical_url": "https://www.zhihu.com/question/100/answer/12345",
+    "snippet": "讲到了 RAG eval、工具调用失败和追问链。",
+    "author": "候选人A",
+    "platform_item_id": "answer:12345"
+  },
+  {
+    "source_id": "zhihu",
+    "title": "Go 后端面试复盘",
+    "canonical_url": "https://zhuanlan.zhihu.com/p/67890",
+    "snippet": "包含 runtime、GC、pprof 和项目深挖。",
+    "author": "工程师B",
+    "platform_item_id": "article:67890"
+  }
+]
