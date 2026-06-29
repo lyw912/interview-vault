@@ -107,6 +107,39 @@ uv run job-intel healthcheck-zhihu
 
 不要把这些文件复制到仓库内。
 
+### Nowcoder Cookie/Header 配置
+
+离线 fixture replay 不需要 cookie。只有运行 Nowcoder live healthcheck 或后续 live connector 时才需要外部配置。
+
+支持两种 repo 外文件：
+
+```text
+%USERPROFILE%\.job-intel\secrets\nowcoder.cookie
+%USERPROFILE%\.job-intel\secrets\nowcoder.headers
+```
+
+`nowcoder.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
+
+`nowcoder.headers` 使用普通 header 行格式：
+
+```text
+User-Agent: Mozilla/5.0 ...
+Cookie: NOWCODERUID=...
+```
+
+也可以用环境变量临时提供：
+
+```powershell
+$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_NOWCODER_COOKIE="NOWCODERUID=..."
+$env:JOB_INTEL_NOWCODER_USER_AGENT="Mozilla/5.0 ..."
+uv run job-intel healthcheck-nowcoder
+```
+
+优先级：`JOB_INTEL_NOWCODER_COOKIE` > `nowcoder.headers` > `nowcoder.cookie`。
+
+不要把这些文件复制到仓库内。
+
 ## Live Tests
 
 真实平台测试默认关闭：

@@ -1,9 +1,241 @@
+import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
-from job_intel.connectors.base import DiscoveryResult
+import httpx
+
+from job_intel.connectors.base import (
+    CommentPolicy,
+    CommentSnapshot,
+    ConnectorCapability,
+    ConnectorHealth,
+    ConnectorStatus,
+    DiscoveryResult,
+    FetchedSnapshot,
+    NormalizedSourceItem,
+    SearchQuery,
+    SourceRef,
+)
+from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "nowcoder"
+SEARCH_ENDPOINT = "https://www.nowcoder.com/search"
+DEFAULT_HEALTHCHECK_QUERY = "后端 面经"
+NOWCODER_COOKIE_ENV = "JOB_INTEL_NOWCODER_COOKIE"
+NOWCODER_USER_AGENT_ENV = "JOB_INTEL_NOWCODER_USER_AGENT"
+NOWCODER_COOKIE_FILE = "nowcoder.cookie"
+NOWCODER_HEADERS_FILE = "nowcoder.headers"
+
+
+@dataclass(frozen=True)
+class NowcoderAuthConfig:
+    cookie: str | None = None
+    user_agent: str = "job-intel-local/0.1"
+
+    @property
+    def has_auth(self) -> bool:
+        return self.cookie is not None and self.cookie.strip() != ""
+
+
+class NowcoderConnectorError(RuntimeError):
+    def __init__(self, error_code: ConnectorErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.message = message
+
+
+class NowcoderConnector:
+    source_id = SOURCE_ID
+    capabilities = {
+        ConnectorCapability.SEARCH,
+        ConnectorCapability.FETCH_DETAIL,
+        ConnectorCapability.FETCH_COMMENTS,
+        ConnectorCapability.NORMALIZE,
+    }
+
+    def __init__(
+        self,
+        *,
+        client: httpx.Client | None = None,
+        cookie: str | None = None,
+        user_agent: str = "job-intel-local/0.1",
+    ) -> None:
+        headers = {"User-Agent": user_agent}
+        if cookie:
+            headers["Cookie"] = cookie
+        self._owns_client = client is None
+        self.client = client or httpx.Client(headers=headers, timeout=10.0)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def search(self, query: SearchQuery) -> list[DiscoveryResult]:
+        params = {
+            "query": query.query_text,
+            "type": "post",
+            "page": "1",
+            "size": str(query.limit),
+        }
+        try:
+            response = self.client.get(SEARCH_ENDPOINT, params=params)
+        except httpx.TimeoutException as exc:
+            raise NowcoderConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise NowcoderConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+
+        if response.status_code in {401, 403}:
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.AUTH_REQUIRED,
+                f"Nowcoder search returned HTTP {response.status_code}",
+            )
+        if response.status_code == 429:
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.RATE_LIMITED,
+                "Nowcoder search returned HTTP 429",
+            )
+        if response.status_code >= 500:
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                f"Nowcoder search returned HTTP {response.status_code}",
+            )
+
+        payload = response.json()
+        if not isinstance(payload, dict):
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "Nowcoder search payload is not JSON object",
+            )
+        error_message = _extract_error_message(payload)
+        if error_message:
+            raise NowcoderConnectorError(ConnectorErrorCode.BLOCKED_OR_CAPTCHA, error_message)
+        return normalize_discuss_search_payload(payload)
+
+    def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        return FetchedSnapshot(
+            source_ref=ref,
+            fetch_mode="unsupported",
+            status="unsupported",
+            error="Nowcoder detail fetch is not implemented in this slice",
+        )
+
+    def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
+        return CommentSnapshot(source_ref=ref, comments=[], partial=True)
+
+    def normalize(self, raw: Any) -> NormalizedSourceItem:
+        if not isinstance(raw, dict):
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "raw item must be object",
+            )
+        item_id = _item_id(raw)
+        title = _title(raw)
+        canonical_url = _canonical_url(raw, item_id)
+        if item_id is None or title is None or canonical_url is None:
+            raise NowcoderConnectorError(ConnectorErrorCode.PARSE_EMPTY, "missing core fields")
+        return NormalizedSourceItem(
+            source_ref=SourceRef(
+                source_id=SOURCE_ID,
+                canonical_url=canonical_url,
+                platform_item_id=f"discuss:{item_id}",
+            ),
+            title=title,
+            text=_snippet(raw),
+            metadata=raw,
+        )
+
+    def healthcheck(self) -> ConnectorHealth:
+        if self._owns_client and "Cookie" not in self.client.headers:
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=ConnectorStatus.DEGRADED,
+                checked_at=datetime.now(UTC),
+                message="Live Nowcoder healthcheck requires external cookie/header configuration",
+            )
+        try:
+            results = self.search(
+                SearchQuery(
+                    query_text=DEFAULT_HEALTHCHECK_QUERY,
+                    source_id=SOURCE_ID,
+                    limit=1,
+                )
+            )
+        except NowcoderConnectorError as exc:
+            status = ConnectorStatus.UNAVAILABLE
+            if exc.error_code in {
+                ConnectorErrorCode.AUTH_REQUIRED,
+                ConnectorErrorCode.BLOCKED_OR_CAPTCHA,
+                ConnectorErrorCode.RATE_LIMITED,
+            }:
+                status = ConnectorStatus.DEGRADED
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=status,
+                checked_at=datetime.now(UTC),
+                message=f"{exc.error_code}: {exc.message}",
+            )
+        return ConnectorHealth(
+            source_id=SOURCE_ID,
+            status=ConnectorStatus.OK,
+            checked_at=datetime.now(UTC),
+            message=f"Nowcoder search reachable; normalized {len(results)} result(s)",
+        )
+
+
+def build_search_url(query_text: str, *, limit: int = 20, page: int = 1) -> str:
+    params = {
+        "query": query_text,
+        "type": "post",
+        "page": str(page),
+        "size": str(limit),
+    }
+    return f"{SEARCH_ENDPOINT}?{urlencode(params)}"
+
+
+def load_nowcoder_auth_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> NowcoderAuthConfig:
+    raw_env = env or os.environ
+    user_agent = raw_env.get(NOWCODER_USER_AGENT_ENV, "job-intel-local/0.1").strip()
+    cookie = raw_env.get(NOWCODER_COOKIE_ENV)
+    if cookie and cookie.strip():
+        return NowcoderAuthConfig(cookie=cookie.strip(), user_agent=user_agent)
+    if secrets_dir is None:
+        return NowcoderAuthConfig(user_agent=user_agent)
+
+    header_file = secrets_dir / NOWCODER_HEADERS_FILE
+    if header_file.exists():
+        headers = _read_header_file(header_file)
+        file_cookie = headers.get("cookie")
+        file_user_agent = headers.get("user-agent")
+        return NowcoderAuthConfig(
+            cookie=file_cookie.strip() if file_cookie and file_cookie.strip() else None,
+            user_agent=file_user_agent.strip() if file_user_agent else user_agent,
+        )
+
+    cookie_file = secrets_dir / NOWCODER_COOKIE_FILE
+    if cookie_file.exists():
+        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        return NowcoderAuthConfig(
+            cookie=file_cookie if file_cookie else None,
+            user_agent=user_agent,
+        )
+
+    return NowcoderAuthConfig(user_agent=user_agent)
+
+
+def build_nowcoder_connector_from_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> NowcoderConnector:
+    config = load_nowcoder_auth_config(secrets_dir=secrets_dir, env=env)
+    return NowcoderConnector(cookie=config.cookie, user_agent=config.user_agent)
 
 
 def normalize_discuss_search_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:
@@ -59,6 +291,36 @@ def _extract_records(payload: dict[str, Any]) -> list[Any]:
         if isinstance(value, list):
             return value
     return []
+
+
+def _extract_error_message(payload: dict[str, Any]) -> str | None:
+    for key in ("error", "msg", "message"):
+        value = payload.get(key)
+        if isinstance(value, dict):
+            message = value.get("message") or value.get("msg")
+            if message:
+                return str(message)
+        if isinstance(value, str) and any(
+            keyword in value for keyword in ["验证码", "登录", "异常", "blocked", "captcha"]
+        ):
+            return value
+    code = payload.get("code")
+    if str(code) in {"401", "403", "429"}:
+        return str(payload.get("message") or payload.get("msg") or f"Nowcoder error {code}")
+    return None
+
+
+def _read_header_file(path: Path) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, separator, value = stripped.partition(":")
+        if not separator:
+            continue
+        headers[key.strip().lower()] = value.strip()
+    return headers
 
 
 def _item_id(record: dict[str, Any]) -> str | None:

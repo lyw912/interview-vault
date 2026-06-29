@@ -121,6 +121,22 @@
   - Unsupported/low-information records are skipped explicitly.
   - No network access and no cookies are required.
 
+## Live Healthcheck
+
+- Command:
+  - `job-intel healthcheck-nowcoder`
+- Secret/config sources:
+  - `JOB_INTEL_NOWCODER_COOKIE`.
+  - `JOB_INTEL_NOWCODER_USER_AGENT`.
+  - repo-external `nowcoder.headers` or `nowcoder.cookie` under `JOB_INTEL_SECRETS_DIR`.
+- Behavior:
+  - Without cookie/header config, reports `degraded` and does not attempt live search.
+  - With config, performs a low-limit platform search for connector readiness.
+  - Maps auth, rate limit, captcha/block, timeout, server, and schema failures into explicit connector health messages.
+- Boundary:
+  - Healthcheck proves only current session/search reachability.
+  - It does not bypass captcha, solve login, or persist browser/session state.
+
 ## References
 
 - Nowcoder public discussion/experience pages: https://www.nowcoder.com/discuss/experience

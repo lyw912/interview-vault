@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from job_intel import __version__
 from job_intel.config.settings import get_settings
+from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
 from job_intel.db.session import get_engine, init_db
 from job_intel.extraction.manual_import import ManualImportInput, import_manual_item
@@ -86,6 +87,18 @@ def healthcheck_zhihu() -> None:
     """Check Zhihu connector readiness using repo-external cookie/header config."""
     settings = get_settings()
     connector = build_zhihu_connector_from_config(secrets_dir=settings.secrets_dir)
+    try:
+        health = connector.healthcheck()
+    finally:
+        connector.close()
+    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("healthcheck-nowcoder")
+def healthcheck_nowcoder() -> None:
+    """Check Nowcoder connector readiness using repo-external cookie/header config."""
+    settings = get_settings()
+    connector = build_nowcoder_connector_from_config(secrets_dir=settings.secrets_dir)
     try:
         health = connector.healthcheck()
     finally:
