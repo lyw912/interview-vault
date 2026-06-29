@@ -121,6 +121,16 @@ Derive priority tier from dimensions and rules:
 - Pure Java backend content => hidden unless relevance is raised by system/performance/risk/company evidence.
 - AI Agent production issue with maintainer discussion => P0/P1 depending on freshness and evidence spans.
 
+## P0 Implemented Deterministic Rules
+
+The first P0 implementation keeps only a small deterministic subset of the examples above:
+
+- high `noise_risk` without high `evidence_quality` => P4 / skip.
+- critical `interview_value` with high `evidence_quality` => P1 / fetch.
+- high `expansion_value` with high `technical_depth` => create expansion task; P0 only when relevance, evidence, and work value are also high.
+- high `relevance` with high learning or work value => P1 / fetch.
+- medium useful signal => P2 / archive only.
+
 ## Preference Feedback
 
 User feedback should become durable preference rules:
@@ -140,4 +150,3 @@ Feedback should record:
 - inferred rule candidate.
 - whether the rule is active.
 - examples supporting the rule.
-
