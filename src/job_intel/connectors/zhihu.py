@@ -1,4 +1,7 @@
+import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -20,6 +23,21 @@ from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "zhihu"
 SEARCH_ENDPOINT = "https://www.zhihu.com/api/v4/search_v3"
+DEFAULT_HEALTHCHECK_QUERY = "AI Agent 面试"
+ZHIHU_COOKIE_ENV = "JOB_INTEL_ZHIHU_COOKIE"
+ZHIHU_USER_AGENT_ENV = "JOB_INTEL_ZHIHU_USER_AGENT"
+ZHIHU_COOKIE_FILE = "zhihu.cookie"
+ZHIHU_HEADERS_FILE = "zhihu.headers"
+
+
+@dataclass(frozen=True)
+class ZhihuAuthConfig:
+    cookie: str | None = None
+    user_agent: str = "job-intel-local/0.1"
+
+    @property
+    def has_auth(self) -> bool:
+        return self.cookie is not None and self.cookie.strip() != ""
 
 
 class ZhihuConnectorError(RuntimeError):
@@ -138,12 +156,86 @@ class ZhihuConnector:
         )
 
     def healthcheck(self) -> ConnectorHealth:
+        if self._owns_client and "Cookie" not in self.client.headers:
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=ConnectorStatus.DEGRADED,
+                checked_at=datetime.now(UTC),
+                message=(
+                    "Live Zhihu healthcheck requires external cookie/header configuration"
+                ),
+            )
+        try:
+            results = self.search(
+                SearchQuery(
+                    query_text=DEFAULT_HEALTHCHECK_QUERY,
+                    source_id=SOURCE_ID,
+                    limit=1,
+                )
+            )
+        except ZhihuConnectorError as exc:
+            status = ConnectorStatus.UNAVAILABLE
+            if exc.error_code in {
+                ConnectorErrorCode.AUTH_REQUIRED,
+                ConnectorErrorCode.BLOCKED_OR_CAPTCHA,
+                ConnectorErrorCode.RATE_LIMITED,
+            }:
+                status = ConnectorStatus.DEGRADED
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=status,
+                checked_at=datetime.now(UTC),
+                message=f"{exc.error_code}: {exc.message}",
+            )
         return ConnectorHealth(
             source_id=SOURCE_ID,
-            status=ConnectorStatus.DEGRADED,
+            status=ConnectorStatus.OK,
             checked_at=datetime.now(UTC),
-            message="Live Zhihu healthcheck requires external cookie/header configuration",
+            message=f"Zhihu search reachable; normalized {len(results)} result(s)",
         )
+
+
+def load_zhihu_auth_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> ZhihuAuthConfig:
+    raw_env = env or os.environ
+    user_agent = raw_env.get(ZHIHU_USER_AGENT_ENV, "job-intel-local/0.1").strip()
+    cookie = raw_env.get(ZHIHU_COOKIE_ENV)
+    if cookie and cookie.strip():
+        return ZhihuAuthConfig(cookie=cookie.strip(), user_agent=user_agent)
+    if secrets_dir is None:
+        return ZhihuAuthConfig(user_agent=user_agent)
+
+    header_file = secrets_dir / ZHIHU_HEADERS_FILE
+    if header_file.exists():
+        headers = _read_header_file(header_file)
+        file_cookie = headers.get("cookie")
+        file_user_agent = headers.get("user-agent")
+        return ZhihuAuthConfig(
+            cookie=file_cookie.strip() if file_cookie and file_cookie.strip() else None,
+            user_agent=file_user_agent.strip() if file_user_agent else user_agent,
+        )
+
+    cookie_file = secrets_dir / ZHIHU_COOKIE_FILE
+    if cookie_file.exists():
+        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        return ZhihuAuthConfig(
+            cookie=file_cookie if file_cookie else None,
+            user_agent=user_agent,
+        )
+
+    return ZhihuAuthConfig(user_agent=user_agent)
+
+
+def build_zhihu_connector_from_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> ZhihuConnector:
+    config = load_zhihu_auth_config(secrets_dir=secrets_dir, env=env)
+    return ZhihuConnector(cookie=config.cookie, user_agent=config.user_agent)
 
 
 def build_search_url(query_text: str, *, limit: int = 20, offset: int = 0) -> str:
@@ -163,6 +255,19 @@ def build_search_url(query_text: str, *, limit: int = 20, offset: int = 0) -> st
         "vertical": "",
     }
     return f"{SEARCH_ENDPOINT}?{urlencode(params)}"
+
+
+def _read_header_file(path: Path) -> dict[str, str]:
+    headers: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, separator, value = stripped.partition(":")
+        if not separator:
+            continue
+        headers[key.strip().lower()] = value.strip()
+    return headers
 
 
 def _item_type(raw_object: dict[str, Any]) -> str:

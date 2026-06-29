@@ -17,3 +17,11 @@ def test_cli_doctor() -> None:
     result = runner.invoke(cli_app, ["doctor"])
     assert result.exit_code == 0
     assert "job-intel: ok" in result.output
+
+
+def test_cli_zhihu_healthcheck_reports_missing_external_config() -> None:
+    runner = CliRunner()
+    result = runner.invoke(cli_app, ["healthcheck-zhihu"], env={"JOB_INTEL_SECRETS_DIR": ""})
+    assert result.exit_code == 0
+    assert "zhihu: degraded" in result.output
+    assert "requires external cookie" in result.output

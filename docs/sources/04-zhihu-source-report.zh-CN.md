@@ -133,6 +133,22 @@
   - No captcha/login bypass.
   - No committed session state.
 
+## Live Healthcheck
+
+- Command:
+  - `job-intel healthcheck-zhihu`
+- Secret/config sources:
+  - `JOB_INTEL_ZHIHU_COOKIE`.
+  - `JOB_INTEL_ZHIHU_USER_AGENT`.
+  - repo-external `zhihu.headers` or `zhihu.cookie` under `JOB_INTEL_SECRETS_DIR`.
+- Behavior:
+  - Without cookie/header config, reports `degraded` and does not attempt live search.
+  - With config, performs a low-limit platform search for connector readiness.
+  - Maps `40362`, auth, rate limit, timeout, server, and schema failures into explicit connector health messages.
+- Boundary:
+  - Healthcheck proves only current session/search reachability.
+  - It does not bypass captcha, solve login, or persist browser/session state.
+
 ## References
 
 - MediaCrawler repository: https://github.com/NanmiCoder/MediaCrawler

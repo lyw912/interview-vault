@@ -74,6 +74,39 @@ uv run playwright install chromium
 - Playwright storage state。
 - 私密页面完整 raw HTML。
 
+### Zhihu Cookie/Header 配置
+
+离线导入不需要 cookie。只有运行 Zhihu live healthcheck 或后续 live connector 时才需要外部配置。
+
+支持两种 repo 外文件：
+
+```text
+%USERPROFILE%\.job-intel\secrets\zhihu.cookie
+%USERPROFILE%\.job-intel\secrets\zhihu.headers
+```
+
+`zhihu.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
+
+`zhihu.headers` 使用普通 header 行格式：
+
+```text
+User-Agent: Mozilla/5.0 ...
+Cookie: z_c0=...
+```
+
+也可以用环境变量临时提供：
+
+```powershell
+$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_ZHIHU_COOKIE="z_c0=..."
+$env:JOB_INTEL_ZHIHU_USER_AGENT="Mozilla/5.0 ..."
+uv run job-intel healthcheck-zhihu
+```
+
+优先级：`JOB_INTEL_ZHIHU_COOKIE` > `zhihu.headers` > `zhihu.cookie`。
+
+不要把这些文件复制到仓库内。
+
 ## Live Tests
 
 真实平台测试默认关闭：
