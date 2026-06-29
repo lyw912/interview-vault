@@ -39,6 +39,14 @@ uv run ruff check .
 uv run ruff format .
 ```
 
+如果 Windows 本机的系统临时目录权限导致 pytest `tmp_path` 报 `PermissionError`，使用仓库内临时目录运行：
+
+```powershell
+uv run pytest --basetemp=.pytest-tmp
+```
+
+`.pytest-tmp/` 是本地临时输出，不提交。
+
 Playwright 是可选 fallback：
 
 ```powershell
