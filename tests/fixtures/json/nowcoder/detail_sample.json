@@ -1,0 +1,19 @@
+{
+  "id": 10001,
+  "title": "字节后端一面二面面经",
+  "url": "https://www.nowcoder.com/discuss/10001",
+  "author": "应届生A",
+  "company": "字节跳动",
+  "role": "后端开发",
+  "content": "一面：1. Go GC 触发时机是什么？2. GMP 调度模型。3. Redis 缓存一致性怎么保证？二面：1. 项目深挖风控链路，如何定位延迟抖动？2. Kafka 消息堆积怎么处理？反问：团队主要做电商风控。",
+  "comments": [
+    {
+      "author": "补充者",
+      "content": "同组还会追问 pprof 和限流降级。"
+    },
+    {
+      "author": "路人",
+      "content": "许愿 offer"
+    }
+  ]
+}

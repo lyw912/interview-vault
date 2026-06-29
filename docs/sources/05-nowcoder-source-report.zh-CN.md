@@ -137,6 +137,32 @@
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.
 
+## Detail Extraction Fixture Contract
+
+- Inputs:
+  - Archived detail JSON or archived HTML.
+  - No live request is required for extraction replay.
+- Output fields:
+  - title.
+  - canonical URL.
+  - author.
+  - company.
+  - role.
+  - clean text.
+  - interview rounds.
+  - questions/prompts per round.
+  - high-signal comments.
+  - evidence type hints.
+- Current extraction rules:
+  - Recognize common round labels such as `一面`, `二面`, `技术面`, `项目深挖`, `笔试`, and `反问`.
+  - Treat numbered lines, question-mark sentences, and project prompts with `怎么/如何/什么/讲一次/设计` as question candidates.
+  - Preserve high-signal comments that add follow-up questions, team hints, pprof/limit/degradation/security details, or interviewer additions.
+  - Drop low-signal comments such as `许愿`, `蹲`, `求捞`, `cy`, and `插眼`.
+- Non-goals:
+  - No semantic clustering yet.
+  - No LLM extraction.
+  - No full comment crawling.
+
 ## References
 
 - Nowcoder public discussion/experience pages: https://www.nowcoder.com/discuss/experience
