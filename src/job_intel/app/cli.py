@@ -5,6 +5,7 @@ from sqlmodel import Session
 
 from job_intel import __version__
 from job_intel.config.settings import get_settings
+from job_intel.connectors.github import build_github_connector_from_config
 from job_intel.connectors.leetcode_discuss import build_leetcode_discuss_connector_from_config
 from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
@@ -112,6 +113,18 @@ def healthcheck_leetcode_discuss() -> None:
     """Check LeetCode Discuss connector readiness using repo-external config."""
     settings = get_settings()
     connector = build_leetcode_discuss_connector_from_config(secrets_dir=settings.secrets_dir)
+    try:
+        health = connector.healthcheck()
+    finally:
+        connector.close()
+    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("healthcheck-github")
+def healthcheck_github() -> None:
+    """Check GitHub connector readiness using repo-external token config."""
+    settings = get_settings()
+    connector = build_github_connector_from_config(secrets_dir=settings.secrets_dir)
     try:
         health = connector.healthcheck()
     finally:

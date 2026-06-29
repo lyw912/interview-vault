@@ -173,6 +173,28 @@ uv run job-intel healthcheck-leetcode-discuss
 
 不要把这些文件复制到仓库内。
 
+### GitHub Token 配置
+
+GitHub fixture replay 不需要 token。只有运行 live healthcheck 或后续 live connector 时才需要外部配置。
+
+支持 repo 外文件：
+
+```text
+%USERPROFILE%\.job-intel\secrets\github.token
+```
+
+也可以用环境变量临时提供：
+
+```powershell
+$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_GITHUB_TOKEN="github_pat_..."
+uv run job-intel healthcheck-github
+```
+
+优先级：`JOB_INTEL_GITHUB_TOKEN` > `github.token`。
+
+不要把 token 文件复制到仓库内。
+
 ## Live Tests
 
 真实平台测试默认关闭：

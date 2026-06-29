@@ -126,6 +126,21 @@
   - Unsupported/low-information records are skipped explicitly.
   - No network access and no token are required.
 
+## Live Healthcheck
+
+- Command:
+  - `job-intel healthcheck-github`
+- Secret/config sources:
+  - `JOB_INTEL_GITHUB_TOKEN`.
+  - repo-external `github.token` under `JOB_INTEL_SECRETS_DIR`.
+- Behavior:
+  - Without token config, reports `degraded` and does not attempt live search.
+  - With config, performs a low-limit REST issue search for connector readiness.
+  - Maps auth, rate limit, timeout, server, and schema failures into explicit connector health messages.
+- Boundary:
+  - Healthcheck proves only current token/search reachability.
+  - It does not persist tokens, private repo content, or raw snapshots.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search

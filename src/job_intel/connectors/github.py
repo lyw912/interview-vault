@@ -1,9 +1,223 @@
+import os
+from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
-from job_intel.connectors.base import DiscoveryResult
+import httpx
+
+from job_intel.connectors.base import (
+    CommentPolicy,
+    CommentSnapshot,
+    ConnectorCapability,
+    ConnectorHealth,
+    ConnectorStatus,
+    DiscoveryResult,
+    FetchedSnapshot,
+    NormalizedSourceItem,
+    SearchQuery,
+    SourceRef,
+)
+from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "github"
+REST_SEARCH_ISSUES_ENDPOINT = "https://api.github.com/search/issues"
+GRAPHQL_ENDPOINT = "https://api.github.com/graphql"
+DEFAULT_HEALTHCHECK_QUERY = "tool calling reliability"
+GITHUB_TOKEN_ENV = "JOB_INTEL_GITHUB_TOKEN"
+GITHUB_TOKEN_FILE = "github.token"
+
+
+@dataclass(frozen=True)
+class GitHubAuthConfig:
+    token: str | None = None
+    user_agent: str = "job-intel-local/0.1"
+
+    @property
+    def has_auth(self) -> bool:
+        return self.token is not None and self.token.strip() != ""
+
+
+class GitHubConnectorError(RuntimeError):
+    def __init__(self, error_code: ConnectorErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.message = message
+
+
+class GitHubConnector:
+    source_id = SOURCE_ID
+    capabilities = {
+        ConnectorCapability.SEARCH,
+        ConnectorCapability.FETCH_DETAIL,
+        ConnectorCapability.FETCH_COMMENTS,
+        ConnectorCapability.NORMALIZE,
+    }
+
+    def __init__(
+        self,
+        *,
+        client: httpx.Client | None = None,
+        token: str | None = None,
+        user_agent: str = "job-intel-local/0.1",
+    ) -> None:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": user_agent,
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        self._owns_client = client is None
+        self.client = client or httpx.Client(headers=headers, timeout=10.0)
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def search(self, query: SearchQuery) -> list[DiscoveryResult]:
+        try:
+            response = self.client.get(
+                REST_SEARCH_ISSUES_ENDPOINT,
+                params={
+                    "q": query.query_text,
+                    "per_page": str(query.limit),
+                    "sort": "updated",
+                    "order": "desc",
+                },
+            )
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response)
+        return normalize_issue_search_payload(payload)
+
+    def search_discussions(self, query_text: str, *, limit: int = 20) -> list[DiscoveryResult]:
+        try:
+            response = self.client.post(
+                GRAPHQL_ENDPOINT,
+                json=build_discussion_search_graphql_payload(query_text, limit=limit),
+            )
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response)
+        errors = payload.get("errors")
+        if isinstance(errors, list) and errors:
+            raise GitHubConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                _graphql_error_message(errors),
+            )
+        return normalize_discussions_payload(payload)
+
+    def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        return FetchedSnapshot(
+            source_ref=ref,
+            fetch_mode="unsupported",
+            status="unsupported",
+            error="GitHub detail fetch is not implemented in this slice",
+        )
+
+    def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
+        return CommentSnapshot(source_ref=ref, comments=[], partial=True)
+
+    def normalize(self, raw: Any) -> NormalizedSourceItem:
+        if not isinstance(raw, dict):
+            raise GitHubConnectorError(ConnectorErrorCode.SCHEMA_CHANGED, "raw item must be object")
+        result = _normalize_issue(raw) or _normalize_discussion(raw)
+        if result is None or result.raw_payload is None:
+            raise GitHubConnectorError(ConnectorErrorCode.PARSE_EMPTY, "missing core fields")
+        return NormalizedSourceItem(
+            source_ref=SourceRef(
+                source_id=SOURCE_ID,
+                canonical_url=result.canonical_url,
+                platform_item_id=str(result.raw_payload["platform_item_id"]),
+            ),
+            title=result.title,
+            text=result.snippet,
+            metadata=result.raw_payload,
+        )
+
+    def healthcheck(self) -> ConnectorHealth:
+        if self._owns_client and "Authorization" not in self.client.headers:
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=ConnectorStatus.DEGRADED,
+                checked_at=datetime.now().astimezone(),
+                message="Live GitHub healthcheck requires external token configuration",
+            )
+        try:
+            results = self.search(
+                SearchQuery(
+                    query_text=DEFAULT_HEALTHCHECK_QUERY,
+                    source_id=SOURCE_ID,
+                    limit=1,
+                )
+            )
+        except GitHubConnectorError as exc:
+            status = ConnectorStatus.UNAVAILABLE
+            if exc.error_code in {
+                ConnectorErrorCode.AUTH_REQUIRED,
+                ConnectorErrorCode.RATE_LIMITED,
+            }:
+                status = ConnectorStatus.DEGRADED
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=status,
+                checked_at=datetime.now().astimezone(),
+                message=f"{exc.error_code}: {exc.message}",
+            )
+        return ConnectorHealth(
+            source_id=SOURCE_ID,
+            status=ConnectorStatus.OK,
+            checked_at=datetime.now().astimezone(),
+            message=f"GitHub search reachable; normalized {len(results)} result(s)",
+        )
+
+
+def build_discussion_search_graphql_payload(query_text: str, *, limit: int = 20) -> dict[str, Any]:
+    return {
+        "query": (
+            "query($query: String!, $first: Int!) { "
+            "search(query: $query, type: DISCUSSION, first: $first) { "
+            "nodes { ... on Discussion { id number title url bodyText createdAt updatedAt "
+            "author { login } repository { nameWithOwner } comments { totalCount } "
+            "labels(first: 20) { nodes { name } } } } } }"
+        ),
+        "variables": {
+            "query": query_text,
+            "first": limit,
+        },
+    }
+
+
+def load_github_auth_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> GitHubAuthConfig:
+    raw_env = env or os.environ
+    token = raw_env.get(GITHUB_TOKEN_ENV)
+    if token and token.strip():
+        return GitHubAuthConfig(token=token.strip())
+    if secrets_dir is None:
+        return GitHubAuthConfig()
+    token_file = secrets_dir / GITHUB_TOKEN_FILE
+    if token_file.exists():
+        file_token = token_file.read_text(encoding="utf-8").strip()
+        return GitHubAuthConfig(token=file_token if file_token else None)
+    return GitHubAuthConfig()
+
+
+def build_github_connector_from_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> GitHubConnector:
+    config = load_github_auth_config(secrets_dir=secrets_dir, env=env)
+    return GitHubConnector(token=config.token, user_agent=config.user_agent)
 
 
 def normalize_issue_search_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:
@@ -32,6 +246,43 @@ def normalize_discussions_payload(payload: dict[str, Any]) -> list[DiscoveryResu
         if result is not None:
             results.append(result)
     return results
+
+
+def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
+    if response.status_code in {401, 403}:
+        raise GitHubConnectorError(
+            ConnectorErrorCode.AUTH_REQUIRED,
+            f"GitHub API returned HTTP {response.status_code}",
+        )
+    if response.status_code == 429:
+        raise GitHubConnectorError(
+            ConnectorErrorCode.RATE_LIMITED,
+            "GitHub API returned HTTP 429",
+        )
+    if response.status_code >= 500:
+        raise GitHubConnectorError(
+            ConnectorErrorCode.SERVER_ERROR,
+            f"GitHub API returned HTTP {response.status_code}",
+        )
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise GitHubConnectorError(
+            ConnectorErrorCode.SCHEMA_CHANGED,
+            "GitHub API payload is not JSON object",
+        )
+    message = payload.get("message")
+    if isinstance(message, str) and "rate limit" in message.lower():
+        raise GitHubConnectorError(ConnectorErrorCode.RATE_LIMITED, message)
+    return payload
+
+
+def _graphql_error_message(errors: list[Any]) -> str:
+    first = errors[0]
+    if isinstance(first, dict):
+        message = first.get("message")
+        if message:
+            return str(message)
+    return "GitHub GraphQL error"
 
 
 def _normalize_issue(item: dict[str, Any]) -> DiscoveryResult | None:
