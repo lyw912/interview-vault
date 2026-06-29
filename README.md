@@ -39,6 +39,7 @@ uv run pytest
 uv run ruff check .
 uv run ruff format .
 uv run job-intel --help
+uv run job-intel import-manual --url "https://example.com/post" --title "Example" --text "Source text"
 uv run uvicorn job_intel.app.api:app --reload
 ```
 
