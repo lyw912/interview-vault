@@ -116,6 +116,23 @@
   - Unsupported/unknown result types are skipped explicitly.
   - No network access and no cookies are required.
 
+## Manual Batch Import
+
+- Offline command:
+  - `job-intel import-zhihu-search-json --json-path <path> --query "<query>"`
+- Input:
+  - A browser/exported `search_v3`-like JSON object.
+  - The export file must not contain cookies, passwords, storage state, or other session secrets.
+- Behavior:
+  - Normalize answer/article/question results through the Zhihu fixture parser.
+  - Create/update `source`, `query`, `discovery_result`, `candidate`, and archive JSON records.
+  - Deduplicate candidates by canonical URL.
+  - Store raw normalized payload in the local archive, not in Obsidian projection files.
+- Non-goals:
+  - No live fetch.
+  - No captcha/login bypass.
+  - No committed session state.
+
 ## References
 
 - MediaCrawler repository: https://github.com/NanmiCoder/MediaCrawler

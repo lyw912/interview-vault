@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import typer
 from sqlmodel import Session
 
@@ -5,6 +7,7 @@ from job_intel import __version__
 from job_intel.config.settings import get_settings
 from job_intel.db.session import get_engine, init_db
 from job_intel.extraction.manual_import import ManualImportInput, import_manual_item
+from job_intel.extraction.zhihu_batch_import import import_zhihu_search_json
 
 app = typer.Typer(no_args_is_help=True, help="Local job/interview intelligence tools.")
 
@@ -50,6 +53,30 @@ def import_manual(
         )
     status = "created" if result.created_candidate else "deduped"
     typer.echo(f"{status}: {result.candidate.id}")
+
+
+@app.command("import-zhihu-search-json")
+def import_zhihu_search_json_command(
+    json_path: Path = typer.Option(  # noqa: B008
+        ..., "--json-path", help="Path to Zhihu search_v3 JSON."
+    ),
+    query: str = typer.Option(..., "--query", help="Search query represented by this export."),
+) -> None:
+    """Import an offline Zhihu search_v3 JSON export without live network access."""
+    settings = get_settings()
+    engine = get_engine(settings)
+    init_db(engine)
+    with Session(engine) as session:
+        result = import_zhihu_search_json(
+            session,
+            data_dir=settings.data_dir,
+            json_path=json_path,
+            query_text=query,
+        )
+    typer.echo(
+        f"imported: {len(result.items)} items, "
+        f"created={result.created_count}, deduped={result.deduped_count}"
+    )
 
 
 def main() -> None:
