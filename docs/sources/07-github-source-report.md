@@ -228,6 +228,23 @@
   - Repeated imports for the same candidate and URL update the same snapshot/document ids.
   - SQLite and archive files remain source of truth; no Markdown projection is created in this slice.
 
+## Knowledge Item Projection Contract
+
+- Inputs:
+  - Existing GitHub `extracted_document`.
+  - Local structured extraction JSON path.
+- Outputs:
+  - One `knowledge_item` per GitHub extracted document.
+  - `framework_pain_point` for ordinary GitHub pain-point documents.
+  - `evidence_chain` when linked PR or release evidence is present.
+  - Question domains include framework pain points, evidence-chain expansion, and production problems when supported by evidence types.
+  - Target domains include GitHub evidence plus AI Agent and production debugging when text supports those labels.
+- Guardrails:
+  - Missing structured extraction files fail explicitly.
+  - Claims and evidence refs are derived from archived extracted document data.
+  - The projection is idempotent and updates the same knowledge item id for the same document.
+  - This slice does not create Obsidian Markdown; Obsidian remains a separate projection.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search
