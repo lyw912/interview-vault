@@ -1,0 +1,9 @@
+{
+  "Id": 12990001,
+  "Title": "Go 服务 pprof 定位 goroutine 泄漏的一次线上排查",
+  "Url": "https://www.cnblogs.com/backend-lab/p/go-pprof-goroutine-leak.html",
+  "Author": "backend-lab",
+  "BlogName": "后端实验室",
+  "PostDate": "2025-12-03T08:10:11+08:00",
+  "Content": "<p>通过 pprof goroutine profile 定位泄漏来源，并用限流和 context cancel 修复。</p>"
+}

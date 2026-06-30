@@ -1,0 +1,30 @@
+[
+  {
+    "source_id": "cnblogs",
+    "title": "Go 服务 pprof 定位 goroutine 泄漏的一次线上排查",
+    "canonical_url": "https://www.cnblogs.com/backend-lab/p/go-pprof-goroutine-leak.html",
+    "author": "backend-lab",
+    "platform_item_id": "cnblogs:12990001",
+    "blog_name": "后端实验室",
+    "blog_app": "backend-lab",
+    "view_count": 2301,
+    "comment_count": 8,
+    "digg_count": 37,
+    "tags": ["Go", "pprof", "production"],
+    "categories": ["性能排查"]
+  },
+  {
+    "source_id": "cnblogs",
+    "title": "RAG 评测集回放：从召回漂移到工具调用超时",
+    "canonical_url": "https://www.cnblogs.com/ai-platform/p/rag-eval-replay.html",
+    "author": "ai-platform",
+    "platform_item_id": "cnblogs:12990002",
+    "blog_name": "AI 平台工程",
+    "blog_app": null,
+    "view_count": 812,
+    "comment_count": 3,
+    "digg_count": null,
+    "tags": ["RAG", "eval", "Agent"],
+    "categories": ["AI 工程"]
+  }
+]
