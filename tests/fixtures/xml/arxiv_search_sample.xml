@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"
+      xmlns:arxiv="http://arxiv.org/schemas/atom">
+  <id>http://arxiv.org/api/query?search_query=agent+evaluation</id>
+  <title>ArXiv Query: agent evaluation</title>
+  <updated>2026-06-30T00:00:00Z</updated>
+  <entry>
+    <id>http://arxiv.org/abs/2606.12345v1</id>
+    <updated>2026-06-28T12:00:00Z</updated>
+    <published>2026-06-27T09:00:00Z</published>
+    <title>Evaluating Tool-Using Agents with Production Traces</title>
+    <summary>
+      We propose an evaluation benchmark for tool-calling agents using traces,
+      metrics, and retrieval augmented generation failure cases.
+    </summary>
+    <author><name>Alice Researcher</name></author>
+    <author><name>Bob Systems</name></author>
+    <arxiv:primary_category term="cs.AI"/>
+    <category term="cs.AI"/>
+    <category term="cs.SE"/>
+    <arxiv:doi>10.0000/example</arxiv:doi>
+    <link href="http://arxiv.org/abs/2606.12345v1" rel="alternate" type="text/html"/>
+    <link href="http://arxiv.org/pdf/2606.12345v1" title="pdf" rel="related" type="application/pdf"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2606.54321v2</id>
+    <updated>2026-06-20T12:00:00Z</updated>
+    <published>2026-06-18T09:00:00Z</published>
+    <title>Cache Consistency in Distributed Database Systems</title>
+    <summary>
+      This paper studies cache consistency, transaction isolation, and message queue
+      backpressure in distributed database services.
+    </summary>
+    <author><name>Carol Database</name></author>
+    <arxiv:primary_category term="cs.DB"/>
+    <category term="cs.DB"/>
+    <category term="cs.DC"/>
+    <link href="http://arxiv.org/abs/2606.54321v2" rel="alternate" type="text/html"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/malformed</id>
+    <summary>Missing title should be skipped.</summary>
+  </entry>
+</feed>

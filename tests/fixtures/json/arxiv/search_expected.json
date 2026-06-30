@@ -1,0 +1,24 @@
+[
+  {
+    "source_id": "arxiv",
+    "title": "Evaluating Tool-Using Agents with Production Traces",
+    "canonical_url": "http://arxiv.org/abs/2606.12345v1",
+    "author": "Alice Researcher, Bob Systems",
+    "platform_item_id": "arxiv:2606.12345v1",
+    "primary_category": "cs.AI",
+    "categories": ["cs.AI", "cs.SE"],
+    "pdf_url": "http://arxiv.org/pdf/2606.12345v1",
+    "doi": "10.0000/example"
+  },
+  {
+    "source_id": "arxiv",
+    "title": "Cache Consistency in Distributed Database Systems",
+    "canonical_url": "http://arxiv.org/abs/2606.54321v2",
+    "author": "Carol Database",
+    "platform_item_id": "arxiv:2606.54321v2",
+    "primary_category": "cs.DB",
+    "categories": ["cs.DB", "cs.DC"],
+    "pdf_url": null,
+    "doi": null
+  }
+]
