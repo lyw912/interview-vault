@@ -245,6 +245,19 @@
   - The projection is idempotent and updates the same knowledge item id for the same document.
   - This slice does not create Obsidian Markdown; Obsidian remains a separate projection.
 
+## Offline Detail Import CLI
+
+- Command:
+  - `job-intel import-github-detail-json --json-path <path> --url <github-url> --candidate-id <id>`
+- Behavior:
+  - Reads an archived GitHub issue/discussion detail JSON object.
+  - Requires an existing candidate id.
+  - Creates/updates raw snapshot archive, extracted document, and knowledge item rows.
+  - Prints snapshot, document, and knowledge item ids.
+- Boundary:
+  - No live GitHub request is made.
+  - Live detail fetch from URL remains a separate slice because it requires repo-external token config for reliable testing.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search

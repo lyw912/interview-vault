@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import typer
@@ -5,13 +6,17 @@ from sqlmodel import Session
 
 from job_intel import __version__
 from job_intel.config.settings import get_settings
+from job_intel.connectors.base import FetchedSnapshot as ConnectorFetchedSnapshot
+from job_intel.connectors.base import SourceRef
 from job_intel.connectors.github import build_github_connector_from_config
 from job_intel.connectors.leetcode_discuss import build_leetcode_discuss_connector_from_config
 from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
 from job_intel.db.session import get_engine, init_db
+from job_intel.extraction.github_document import create_github_extracted_document
 from job_intel.extraction.manual_import import ManualImportInput, import_manual_item
 from job_intel.extraction.zhihu_batch_import import import_zhihu_search_json
+from job_intel.knowledge.github_items import create_github_knowledge_item
 from job_intel.knowledge.zhihu_outcomes import evaluate_zhihu_candidates
 
 app = typer.Typer(no_args_is_help=True, help="Local job/interview intelligence tools.")
@@ -81,6 +86,50 @@ def import_zhihu_search_json_command(
     typer.echo(
         f"imported: {len(result.items)} items, "
         f"created={result.created_count}, deduped={result.deduped_count}"
+    )
+
+
+@app.command("import-github-detail-json")
+def import_github_detail_json_command(
+    json_path: Path = typer.Option(  # noqa: B008
+        ..., "--json-path", help="Path to archived GitHub issue/discussion detail JSON."
+    ),
+    url: str = typer.Option(..., "--url", help="Canonical GitHub issue/discussion URL."),
+    candidate_id: str = typer.Option(..., "--candidate-id", help="Existing candidate id."),
+) -> None:
+    """Import an offline GitHub detail JSON export into snapshot/document/knowledge rows."""
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        msg = "GitHub detail JSON must be an object"
+        raise typer.BadParameter(msg)
+    settings = get_settings()
+    engine = get_engine(settings)
+    init_db(engine)
+    with Session(engine) as session:
+        document_result = create_github_extracted_document(
+            session,
+            data_dir=settings.data_dir,
+            candidate_id=candidate_id,
+            fetched=ConnectorFetchedSnapshot(
+                source_ref=SourceRef(source_id="github", canonical_url=url),
+                fetch_mode="api",
+                status="success",
+                raw_payload=payload,
+            ),
+        )
+        item_result = create_github_knowledge_item(
+            session,
+            data_dir=settings.data_dir,
+            document_id=document_result.document.id,
+        )
+        snapshot_id = document_result.snapshot.id
+        document_id = document_result.document.id
+        knowledge_item_id = item_result.knowledge_item.id
+    typer.echo(
+        "imported: "
+        f"snapshot={snapshot_id}, "
+        f"document={document_id}, "
+        f"knowledge_item={knowledge_item_id}"
     )
 
 
