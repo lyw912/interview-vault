@@ -53,3 +53,11 @@ def test_cli_github_healthcheck_reports_missing_external_token() -> None:
     assert result.exit_code == 0
     assert "github: degraded" in result.output
     assert "requires external token" in result.output
+
+
+def test_cli_cnblogs_healthcheck_reports_missing_external_token() -> None:
+    runner = CliRunner()
+    result = runner.invoke(cli_app, ["healthcheck-cnblogs"], env={"JOB_INTEL_SECRETS_DIR": ""})
+    assert result.exit_code == 0
+    assert "cnblogs: degraded" in result.output
+    assert "external token" in result.output

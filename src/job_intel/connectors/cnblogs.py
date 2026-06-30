@@ -1,7 +1,9 @@
+import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
 from html import unescape
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
@@ -25,6 +27,18 @@ SOURCE_ID = "cnblogs"
 CNBLOGS_OPENAPI_BASE = "https://api.cnblogs.com"
 CNBLOGS_SEARCH_ENDPOINT = f"{CNBLOGS_OPENAPI_BASE}/api/ZzkDocuments"
 CNBLOGS_POST_ENDPOINT = f"{CNBLOGS_OPENAPI_BASE}/api/blogposts"
+CNBLOGS_TOKEN_ENV = "JOB_INTEL_CNBLOGS_TOKEN"
+CNBLOGS_TOKEN_FILE = "cnblogs.token"
+
+
+@dataclass(frozen=True)
+class CnblogsAuthConfig:
+    token: str | None = None
+    user_agent: str = "job-intel-local/0.1"
+
+    @property
+    def has_auth(self) -> bool:
+        return self.token is not None and self.token.strip() != ""
 
 
 @dataclass(frozen=True)
@@ -124,6 +138,13 @@ class CnblogsConnector:
         )
 
     def healthcheck(self) -> ConnectorHealth:
+        if self._owns_client and "Authorization" not in self.client.headers:
+            return ConnectorHealth(
+                source_id=SOURCE_ID,
+                status=ConnectorStatus.DEGRADED,
+                checked_at=datetime.now().astimezone(),
+                message="Live Cnblogs healthcheck may require external token configuration",
+            )
         try:
             results = self.search(SearchQuery(source_id=SOURCE_ID, query_text="Go GC", limit=1))
         except CnblogsConnectorError as exc:
@@ -139,6 +160,33 @@ class CnblogsConnector:
             checked_at=datetime.now().astimezone(),
             message=f"Cnblogs search reachable; normalized {len(results)} result(s)",
         )
+
+
+def load_cnblogs_auth_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> CnblogsAuthConfig:
+    raw_env = env or os.environ
+    token = raw_env.get(CNBLOGS_TOKEN_ENV)
+    if token and token.strip():
+        return CnblogsAuthConfig(token=token.strip())
+    if secrets_dir is None:
+        return CnblogsAuthConfig()
+    token_file = secrets_dir / CNBLOGS_TOKEN_FILE
+    if token_file.exists():
+        file_token = token_file.read_text(encoding="utf-8").strip()
+        return CnblogsAuthConfig(token=file_token if file_token else None)
+    return CnblogsAuthConfig()
+
+
+def build_cnblogs_connector_from_config(
+    *,
+    secrets_dir: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> CnblogsConnector:
+    config = load_cnblogs_auth_config(secrets_dir=secrets_dir, env=env)
+    return CnblogsConnector(access_token=config.token, user_agent=config.user_agent)
 
 
 def build_cnblogs_search_url(query_text: str, *, limit: int = 20, page: int = 1) -> str:

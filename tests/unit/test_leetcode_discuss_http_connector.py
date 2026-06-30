@@ -202,14 +202,24 @@ def test_load_leetcode_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "leetcode.headers").write_text(
-        "User-Agent: Mozilla/5.0\nCookie: LEETCODE_SESSION=abc\n",
+        "User-Agent: Mozilla/5.0\n"
+        "Cookie: LEETCODE_SESSION=abc; csrftoken=csrf-token\n"
+        "Referer: https://leetcode.com/discuss/interview-experience\n"
+        "x-csrftoken: csrf-token\n",
         encoding="utf-8",
     )
 
     config = load_leetcode_auth_config(secrets_dir=secrets_dir, env={})
 
-    assert config.cookie == "LEETCODE_SESSION=abc"
+    assert config.cookie == "LEETCODE_SESSION=abc; csrftoken=csrf-token"
     assert config.user_agent == "Mozilla/5.0"
+    assert config.headers is not None
+    assert config.headers["Cookie"] == "LEETCODE_SESSION=abc; csrftoken=csrf-token"
+    assert config.headers["Referer"] == "https://leetcode.com/discuss/interview-experience"
+    assert config.headers["X-Csrftoken"] == "csrf-token"
+    connector = LeetCodeDiscussConnector(headers=config.headers)
+    assert connector.client.headers["X-Csrftoken"] == "csrf-token"
+    connector.close()
 
 
 def test_leetcode_discuss_healthcheck_without_auth_is_degraded_without_network() -> None:

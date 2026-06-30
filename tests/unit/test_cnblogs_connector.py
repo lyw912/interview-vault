@@ -9,9 +9,11 @@ from job_intel.connectors.base import SearchQuery, SourceRef
 from job_intel.connectors.cnblogs import (
     CNBLOGS_POST_ENDPOINT,
     CNBLOGS_SEARCH_ENDPOINT,
+    CNBLOGS_TOKEN_ENV,
     CnblogsConnector,
     CnblogsConnectorError,
     build_cnblogs_search_url,
+    load_cnblogs_auth_config,
     normalize_search_payload,
 )
 from job_intel.db.models import ConnectorErrorCode
@@ -35,6 +37,41 @@ def test_cnblogs_connector_adds_bearer_token_header() -> None:
 
     assert connector.client.headers["Authorization"] == "Bearer secret-token"
     connector.close()
+
+
+def test_load_cnblogs_auth_config_prefers_env_token(tmp_path) -> None:
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "cnblogs.token").write_text("file-token", encoding="utf-8")
+
+    config = load_cnblogs_auth_config(
+        secrets_dir=secrets_dir,
+        env={CNBLOGS_TOKEN_ENV: "env-token"},
+    )
+
+    assert config.token == "env-token"
+    assert config.has_auth is True
+
+
+def test_load_cnblogs_auth_config_reads_token_file(tmp_path) -> None:
+    secrets_dir = tmp_path / "secrets"
+    secrets_dir.mkdir()
+    (secrets_dir / "cnblogs.token").write_text("file-token", encoding="utf-8")
+
+    config = load_cnblogs_auth_config(secrets_dir=secrets_dir, env={})
+
+    assert config.token == "file-token"
+    assert config.has_auth is True
+
+
+def test_cnblogs_healthcheck_without_token_is_degraded_without_network() -> None:
+    connector = CnblogsConnector()
+
+    health = connector.healthcheck()
+    connector.close()
+
+    assert health.status.value == "degraded"
+    assert "external token" in health.message
 
 
 def test_normalize_search_payload_matches_expected_fixture() -> None:

@@ -229,7 +229,10 @@ def test_load_zhihu_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "zhihu.headers").write_text(
-        "User-Agent: Mozilla/5.0\nCookie: z_c0=abc\n",
+        "User-Agent: Mozilla/5.0\n"
+        "Cookie: z_c0=abc\n"
+        "Referer: https://www.zhihu.com/search\n"
+        "x-zse-96: 2.0_test\n",
         encoding="utf-8",
     )
 
@@ -237,6 +240,13 @@ def test_load_zhihu_auth_config_reads_header_file(tmp_path) -> None:
 
     assert config.cookie == "z_c0=abc"
     assert config.user_agent == "Mozilla/5.0"
+    assert config.headers is not None
+    assert config.headers["Cookie"] == "z_c0=abc"
+    assert config.headers["Referer"] == "https://www.zhihu.com/search"
+    assert config.headers["X-Zse-96"] == "2.0_test"
+    connector = ZhihuConnector(headers=config.headers)
+    assert connector.client.headers["X-Zse-96"] == "2.0_test"
+    connector.close()
 
 
 def test_zhihu_healthcheck_without_auth_is_degraded_without_network() -> None:

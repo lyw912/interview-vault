@@ -192,7 +192,10 @@ def test_load_nowcoder_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "nowcoder.headers").write_text(
-        "User-Agent: Mozilla/5.0\nCookie: NOWCODERUID=abc\n",
+        "User-Agent: Mozilla/5.0\n"
+        "Cookie: NOWCODERUID=abc\n"
+        "Referer: https://www.nowcoder.com/search\n"
+        "x-requested-with: XMLHttpRequest\n",
         encoding="utf-8",
     )
 
@@ -200,6 +203,13 @@ def test_load_nowcoder_auth_config_reads_header_file(tmp_path) -> None:
 
     assert config.cookie == "NOWCODERUID=abc"
     assert config.user_agent == "Mozilla/5.0"
+    assert config.headers is not None
+    assert config.headers["Cookie"] == "NOWCODERUID=abc"
+    assert config.headers["Referer"] == "https://www.nowcoder.com/search"
+    assert config.headers["X-Requested-With"] == "XMLHttpRequest"
+    connector = NowcoderConnector(headers=config.headers)
+    assert connector.client.headers["X-Requested-With"] == "XMLHttpRequest"
+    connector.close()
 
 
 def test_nowcoder_healthcheck_without_auth_is_degraded_without_network() -> None:

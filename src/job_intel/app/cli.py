@@ -8,6 +8,7 @@ from job_intel import __version__
 from job_intel.config.settings import get_settings
 from job_intel.connectors.base import FetchedSnapshot as ConnectorFetchedSnapshot
 from job_intel.connectors.base import SourceRef
+from job_intel.connectors.cnblogs import build_cnblogs_connector_from_config
 from job_intel.connectors.github import (
     GitHubConnector,
     load_github_auth_config,
@@ -250,6 +251,18 @@ def healthcheck_github() -> None:
     settings = get_settings()
     auth_config = load_github_auth_config(secrets_dir=settings.secrets_dir)
     connector = GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
+    try:
+        health = connector.healthcheck()
+    finally:
+        connector.close()
+    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("healthcheck-cnblogs")
+def healthcheck_cnblogs() -> None:
+    """Check Cnblogs connector readiness using repo-external token config if available."""
+    settings = get_settings()
+    connector = build_cnblogs_connector_from_config(secrets_dir=settings.secrets_dir)
     try:
         health = connector.healthcheck()
     finally:

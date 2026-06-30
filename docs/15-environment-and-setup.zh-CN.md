@@ -92,7 +92,11 @@ uv run playwright install chromium
 ```text
 User-Agent: Mozilla/5.0 ...
 Cookie: z_c0=...
+Referer: https://www.zhihu.com/...
+x-zse-96: ...
 ```
+
+推荐从浏览器 DevTools 的 Network 面板中选择一次真实搜索/详情 API 请求，复制必要请求头到 `zhihu.headers`。保留 `Cookie`、`User-Agent`、`Referer`、`Origin`、`x-*` 等该请求实际携带的认证/校验头；不要放账号密码或 Playwright storage state。
 
 也可以用环境变量临时提供：
 
@@ -125,7 +129,11 @@ uv run job-intel healthcheck-zhihu
 ```text
 User-Agent: Mozilla/5.0 ...
 Cookie: NOWCODERUID=...
+Referer: https://www.nowcoder.com/...
+x-requested-with: XMLHttpRequest
 ```
+
+推荐从浏览器 DevTools 的 Network 面板中选择一次真实搜索/帖子详情请求，复制必要请求头到 `nowcoder.headers`。保留该请求实际携带的 `Cookie`、`User-Agent`、`Referer`、`Origin`、`x-*` 等头；不要放账号密码或浏览器 profile。
 
 也可以用环境变量临时提供：
 
@@ -157,8 +165,12 @@ LeetCode Discuss fixture replay 不需要 cookie。只有运行 live healthcheck
 
 ```text
 User-Agent: Mozilla/5.0 ...
-Cookie: LEETCODE_SESSION=...
+Cookie: LEETCODE_SESSION=...; csrftoken=...
+Referer: https://leetcode.com/discuss/interview-experience
+x-csrftoken: ...
 ```
+
+推荐从浏览器 DevTools 的 Network 面板中选择一次 LeetCode GraphQL discuss 请求，复制必要请求头到 `leetcode.headers`。通常 cookie 之外还需要 CSRF 相关头；以浏览器真实请求为准。
 
 也可以用环境变量临时提供：
 
@@ -192,6 +204,28 @@ uv run job-intel healthcheck-github
 ```
 
 优先级：`JOB_INTEL_GITHUB_TOKEN` > `github.token`。
+
+不要把 token 文件复制到仓库内。
+
+### Cnblogs Token 配置
+
+博客园 fixture replay 不需要 token。只有运行 live healthcheck 或后续 live connector 时才可能需要 OpenAPI token。
+
+支持 repo 外文件：
+
+```text
+%USERPROFILE%\.job-intel\secrets\cnblogs.token
+```
+
+也可以用环境变量临时提供：
+
+```powershell
+$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_CNBLOGS_TOKEN="..."
+uv run job-intel healthcheck-cnblogs
+```
+
+优先级：`JOB_INTEL_CNBLOGS_TOKEN` > `cnblogs.token`。
 
 不要把 token 文件复制到仓库内。
 

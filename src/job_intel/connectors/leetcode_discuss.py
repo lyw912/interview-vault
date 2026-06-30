@@ -39,10 +39,11 @@ DISCUSS_URL_PATTERN = re.compile(
 class LeetCodeAuthConfig:
     cookie: str | None = None
     user_agent: str = "job-intel-local/0.1"
+    headers: dict[str, str] | None = None
 
     @property
     def has_auth(self) -> bool:
-        return self.cookie is not None and self.cookie.strip() != ""
+        return bool(self.headers) or (self.cookie is not None and self.cookie.strip() != "")
 
 
 class LeetCodeDiscussConnectorError(RuntimeError):
@@ -67,12 +68,13 @@ class LeetCodeDiscussConnector:
         client: httpx.Client | None = None,
         cookie: str | None = None,
         user_agent: str = "job-intel-local/0.1",
+        headers: dict[str, str] | None = None,
     ) -> None:
-        headers = {"User-Agent": user_agent}
+        client_headers = dict(headers) if headers else {"User-Agent": user_agent}
         if cookie:
-            headers["Cookie"] = cookie
+            client_headers["Cookie"] = cookie
         self._owns_client = client is None
-        self.client = client or httpx.Client(headers=headers, timeout=10.0)
+        self.client = client or httpx.Client(headers=client_headers, timeout=10.0)
 
     def close(self) -> None:
         if self._owns_client:
@@ -263,6 +265,7 @@ def load_leetcode_auth_config(
         return LeetCodeAuthConfig(
             cookie=file_cookie.strip() if file_cookie and file_cookie.strip() else None,
             user_agent=file_user_agent.strip() if file_user_agent else user_agent,
+            headers=_canonical_request_headers(headers, default_user_agent=user_agent),
         )
 
     cookie_file = secrets_dir / LEETCODE_COOKIE_FILE
@@ -282,7 +285,11 @@ def build_leetcode_discuss_connector_from_config(
     env: dict[str, str] | None = None,
 ) -> LeetCodeDiscussConnector:
     config = load_leetcode_auth_config(secrets_dir=secrets_dir, env=env)
-    return LeetCodeDiscussConnector(cookie=config.cookie, user_agent=config.user_agent)
+    return LeetCodeDiscussConnector(
+        cookie=config.cookie,
+        user_agent=config.user_agent,
+        headers=config.headers,
+    )
 
 
 def normalize_discuss_topics_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:
@@ -427,6 +434,23 @@ def _read_header_file(path: Path) -> dict[str, str]:
             continue
         headers[key.strip().lower()] = value.strip()
     return headers
+
+
+def _canonical_request_headers(
+    headers: dict[str, str],
+    *,
+    default_user_agent: str,
+) -> dict[str, str]:
+    canonical: dict[str, str] = {"User-Agent": default_user_agent}
+    for key, value in headers.items():
+        if not value:
+            continue
+        canonical[_canonical_header_name(key)] = value
+    return canonical
+
+
+def _canonical_header_name(key: str) -> str:
+    return "-".join(part.capitalize() for part in key.split("-"))
 
 
 def _item_id(topic: dict[str, Any]) -> str | None:
