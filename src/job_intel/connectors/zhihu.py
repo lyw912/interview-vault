@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,11 +24,15 @@ from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "zhihu"
 SEARCH_ENDPOINT = "https://www.zhihu.com/api/v4/search_v3"
+ANSWER_DETAIL_ENDPOINT = "https://www.zhihu.com/api/v4/answers"
+ARTICLE_DETAIL_ENDPOINT = "https://www.zhihu.com/api/v4/articles"
+QUESTION_DETAIL_ENDPOINT = "https://www.zhihu.com/api/v4/questions"
 DEFAULT_HEALTHCHECK_QUERY = "AI Agent 面试"
 ZHIHU_COOKIE_ENV = "JOB_INTEL_ZHIHU_COOKIE"
 ZHIHU_USER_AGENT_ENV = "JOB_INTEL_ZHIHU_USER_AGENT"
 ZHIHU_COOKIE_FILE = "zhihu.cookie"
 ZHIHU_HEADERS_FILE = "zhihu.headers"
+PLATFORM_ITEM_PATTERN = re.compile(r"^(?P<item_type>answer|article|question):(?P<id>[^:]+)$")
 
 
 @dataclass(frozen=True)
@@ -96,43 +101,28 @@ class ZhihuConnector:
         except httpx.HTTPError as exc:
             raise ZhihuConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
 
-        if response.status_code in {401, 403}:
-            raise ZhihuConnectorError(
-                ConnectorErrorCode.AUTH_REQUIRED,
-                f"Zhihu search returned HTTP {response.status_code}",
-            )
-        if response.status_code == 429:
-            raise ZhihuConnectorError(
-                ConnectorErrorCode.RATE_LIMITED,
-                "Zhihu search returned HTTP 429",
-            )
-        if response.status_code >= 500:
-            raise ZhihuConnectorError(
-                ConnectorErrorCode.SERVER_ERROR,
-                f"Zhihu search returned HTTP {response.status_code}",
-            )
-
-        payload = response.json()
-        if isinstance(payload, dict):
-            error = payload.get("error")
-            if isinstance(error, dict):
-                code = str(error.get("code") or "")
-                message = str(error.get("message") or "Zhihu API error")
-                if code == "40362":
-                    raise ZhihuConnectorError(ConnectorErrorCode.BLOCKED_OR_CAPTCHA, message)
-                raise ZhihuConnectorError(ConnectorErrorCode.SERVER_ERROR, message)
-            return normalize_search_v3_payload(payload)
-        raise ZhihuConnectorError(
-            ConnectorErrorCode.SCHEMA_CHANGED,
-            "Zhihu search payload is not JSON object",
-        )
+        payload = _json_response_or_error(response, context="search")
+        return normalize_search_v3_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        detail_url = _detail_url_from_ref(ref)
+        if detail_url is None:
+            raise ZhihuConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "Zhihu source ref must include answer/article/question platform id",
+            )
+        try:
+            response = self.client.get(detail_url)
+        except httpx.TimeoutException as exc:
+            raise ZhihuConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise ZhihuConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response, context="detail")
         return FetchedSnapshot(
             source_ref=ref,
-            fetch_mode="unsupported",
-            status="unsupported",
-            error="Zhihu detail fetch is not implemented in this slice",
+            fetch_mode="api",
+            status="success",
+            raw_payload=payload,
         )
 
     def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
@@ -257,6 +247,66 @@ def build_search_url(query_text: str, *, limit: int = 20, offset: int = 0) -> st
     return f"{SEARCH_ENDPOINT}?{urlencode(params)}"
 
 
+def build_detail_url(item_type: str, item_id: str) -> str:
+    endpoint_by_type = {
+        "answer": ANSWER_DETAIL_ENDPOINT,
+        "article": ARTICLE_DETAIL_ENDPOINT,
+        "question": QUESTION_DETAIL_ENDPOINT,
+    }
+    endpoint = endpoint_by_type.get(item_type)
+    if endpoint is None:
+        msg = f"unsupported Zhihu detail item type: {item_type}"
+        raise ValueError(msg)
+    return f"{endpoint}/{item_id}"
+
+
+def _detail_url_from_ref(ref: SourceRef) -> str | None:
+    platform_item_id = _string_or_none(ref.platform_item_id)
+    if platform_item_id is None:
+        return None
+    match = PLATFORM_ITEM_PATTERN.match(platform_item_id)
+    if match is None:
+        return None
+    return build_detail_url(match.group("item_type"), match.group("id"))
+
+
+def _json_response_or_error(response: httpx.Response, *, context: str) -> dict[str, Any]:
+    if response.status_code in {401, 403}:
+        raise ZhihuConnectorError(
+            ConnectorErrorCode.AUTH_REQUIRED,
+            f"Zhihu {context} returned HTTP {response.status_code}",
+        )
+    if response.status_code == 404:
+        raise ZhihuConnectorError(
+            ConnectorErrorCode.NOT_FOUND,
+            f"Zhihu {context} returned HTTP 404",
+        )
+    if response.status_code == 429:
+        raise ZhihuConnectorError(
+            ConnectorErrorCode.RATE_LIMITED,
+            f"Zhihu {context} returned HTTP 429",
+        )
+    if response.status_code >= 500:
+        raise ZhihuConnectorError(
+            ConnectorErrorCode.SERVER_ERROR,
+            f"Zhihu {context} returned HTTP {response.status_code}",
+        )
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise ZhihuConnectorError(
+            ConnectorErrorCode.SCHEMA_CHANGED,
+            f"Zhihu {context} payload is not JSON object",
+        )
+    error = payload.get("error")
+    if isinstance(error, dict):
+        code = str(error.get("code") or "")
+        message = str(error.get("message") or f"Zhihu {context} API error")
+        if code == "40362":
+            raise ZhihuConnectorError(ConnectorErrorCode.BLOCKED_OR_CAPTCHA, message)
+        raise ZhihuConnectorError(ConnectorErrorCode.SERVER_ERROR, message)
+    return payload
+
+
 def _read_header_file(path: Path) -> dict[str, str]:
     headers: dict[str, str] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -309,6 +359,13 @@ def _created_at(raw_object: dict[str, Any]) -> datetime | None:
         return datetime.fromtimestamp(int(timestamp), UTC)
     except (TypeError, ValueError, OSError):
         return None
+
+
+def _string_or_none(value: object) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text if text else None
 
 
 def normalize_search_v3_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:

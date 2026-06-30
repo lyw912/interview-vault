@@ -149,6 +149,27 @@
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.
 
+## Detail Fetch Contract
+
+- Supported refs:
+  - `answer:<id>` platform item ids.
+  - `article:<id>` platform item ids.
+  - `question:<id>` platform item ids.
+- Fetch mode:
+  - Unofficial v4-style JSON detail endpoints through the existing cookie/header-capable client.
+  - Returns raw detail JSON in a connector `FetchedSnapshot` with `fetch_mode = api`.
+- Error handling:
+  - Missing or unsupported platform ids raise `unsupported`.
+  - 401/403 raises `auth_required`.
+  - 404 raises `not_found`.
+  - 429 raises `rate_limited`.
+  - 5xx raises `server_error`.
+  - Zhihu abnormal-request code `40362` raises `blocked_or_captcha`.
+  - non-object JSON raises `schema_changed`.
+- Boundary:
+  - Unit tests use mocked HTTP and local JSON fixtures only.
+  - No live Zhihu detail request, comments crawling, Playwright session, or captcha bypass is part of this slice.
+
 ## Candidate Rating and Prep Outcomes
 
 - Command:

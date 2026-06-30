@@ -4,12 +4,16 @@ import httpx
 import pytest
 import respx
 
-from job_intel.connectors.base import ConnectorStatus, SearchQuery
+from job_intel.connectors.base import ConnectorStatus, SearchQuery, SourceRef
 from job_intel.connectors.zhihu import (
+    ANSWER_DETAIL_ENDPOINT,
+    ARTICLE_DETAIL_ENDPOINT,
+    QUESTION_DETAIL_ENDPOINT,
     SEARCH_ENDPOINT,
     ZHIHU_COOKIE_ENV,
     ZhihuConnector,
     ZhihuConnectorError,
+    build_detail_url,
     build_search_url,
     load_zhihu_auth_config,
 )
@@ -25,6 +29,12 @@ def test_build_search_url_contains_search_v3_parameters() -> None:
     assert "offset=10" in url
 
 
+def test_build_detail_url_supports_known_item_types() -> None:
+    assert build_detail_url("answer", "123") == f"{ANSWER_DETAIL_ENDPOINT}/123"
+    assert build_detail_url("article", "456") == f"{ARTICLE_DETAIL_ENDPOINT}/456"
+    assert build_detail_url("question", "789") == f"{QUESTION_DETAIL_ENDPOINT}/789"
+
+
 @respx.mock
 def test_zhihu_connector_search_normalizes_http_response() -> None:
     with open("tests/fixtures/json/zhihu/search_v3_sample.json", encoding="utf-8") as handle:
@@ -36,6 +46,131 @@ def test_zhihu_connector_search_normalizes_http_response() -> None:
 
     assert len(results) == 2
     assert results[0].title == "AI Agent 工程化面试会问什么？"
+
+
+@respx.mock
+def test_zhihu_connector_fetches_answer_detail_json() -> None:
+    payload = {
+        "id": 123,
+        "type": "answer",
+        "question": {"title": "AI Agent 工程化面试会问什么？"},
+        "content": "RAG eval and tool calling failures.",
+    }
+    respx.get(f"{ANSWER_DETAIL_ENDPOINT}/123").mock(return_value=httpx.Response(200, json=payload))
+    connector = ZhihuConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="zhihu",
+            canonical_url="https://www.zhihu.com/question/1/answer/123",
+            platform_item_id="answer:123",
+        )
+    )
+
+    assert snapshot.status == "success"
+    assert snapshot.fetch_mode == "api"
+    assert snapshot.raw_payload == payload
+
+
+@respx.mock
+def test_zhihu_connector_fetches_article_detail_json() -> None:
+    payload = {"id": 456, "type": "article", "title": "Go runtime pprof 复盘"}
+    respx.get(f"{ARTICLE_DETAIL_ENDPOINT}/456").mock(return_value=httpx.Response(200, json=payload))
+    connector = ZhihuConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="zhihu",
+            canonical_url="https://zhuanlan.zhihu.com/p/456",
+            platform_item_id="article:456",
+        )
+    )
+
+    assert snapshot.raw_payload == payload
+
+
+@respx.mock
+def test_zhihu_connector_fetches_question_detail_json() -> None:
+    payload = {"id": 789, "type": "question", "title": "如何准备后端面试？"}
+    respx.get(f"{QUESTION_DETAIL_ENDPOINT}/789").mock(
+        return_value=httpx.Response(200, json=payload)
+    )
+    connector = ZhihuConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="zhihu",
+            canonical_url="https://www.zhihu.com/question/789",
+            platform_item_id="question:789",
+        )
+    )
+
+    assert snapshot.raw_payload == payload
+
+
+@respx.mock
+def test_zhihu_connector_fetch_detail_maps_40362_to_blocked() -> None:
+    respx.get(f"{ANSWER_DETAIL_ENDPOINT}/123").mock(
+        return_value=httpx.Response(
+            200,
+            json={"error": {"message": "abnormal request", "code": 40362}},
+        )
+    )
+    connector = ZhihuConnector(client=httpx.Client())
+
+    with pytest.raises(ZhihuConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(
+                source_id="zhihu",
+                canonical_url="https://www.zhihu.com/question/1/answer/123",
+                platform_item_id="answer:123",
+            )
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.BLOCKED_OR_CAPTCHA
+
+
+@respx.mock
+def test_zhihu_connector_fetch_detail_maps_404_to_not_found() -> None:
+    respx.get(f"{ANSWER_DETAIL_ENDPOINT}/404").mock(return_value=httpx.Response(404))
+    connector = ZhihuConnector(client=httpx.Client())
+
+    with pytest.raises(ZhihuConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(
+                source_id="zhihu",
+                canonical_url="https://www.zhihu.com/question/1/answer/404",
+                platform_item_id="answer:404",
+            )
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.NOT_FOUND
+
+
+@respx.mock
+def test_zhihu_connector_fetch_detail_maps_non_object_payload_to_schema_changed() -> None:
+    respx.get(f"{ANSWER_DETAIL_ENDPOINT}/123").mock(return_value=httpx.Response(200, json=[]))
+    connector = ZhihuConnector(client=httpx.Client())
+
+    with pytest.raises(ZhihuConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(
+                source_id="zhihu",
+                canonical_url="https://www.zhihu.com/question/1/answer/123",
+                platform_item_id="answer:123",
+            )
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.SCHEMA_CHANGED
+
+
+def test_zhihu_connector_rejects_unparseable_detail_ref() -> None:
+    connector = ZhihuConnector(client=httpx.Client())
+
+    with pytest.raises(ZhihuConnectorError) as exc_info:
+        connector.fetch_detail(SourceRef(source_id="zhihu", canonical_url="https://www.zhihu.com"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.UNSUPPORTED
 
 
 @respx.mock
