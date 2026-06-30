@@ -1,0 +1,47 @@
+{
+  "total": 3,
+  "offset": 0,
+  "next": 2,
+  "data": [
+    {
+      "paperId": "sem-001",
+      "corpusId": 12345,
+      "title": "Benchmarking Tool-Using Agents for Retrieval Augmented Generation",
+      "abstract": "We evaluate tool-calling agents, RAG quality, and production trace metrics.",
+      "year": 2026,
+      "venue": "ACL",
+      "publicationDate": "2026-06-01",
+      "citationCount": 42,
+      "influentialCitationCount": 5,
+      "authors": [
+        {"authorId": "a1", "name": "Alice Researcher"},
+        {"authorId": "a2", "name": "Bob Agent"}
+      ],
+      "externalIds": {
+        "ArXiv": "2606.12345",
+        "DOI": "10.0000/semantic-example"
+      },
+      "openAccessPdf": {
+        "url": "https://arxiv.org/pdf/2606.12345"
+      },
+      "url": "https://www.semanticscholar.org/paper/sem-001"
+    },
+    {
+      "paperId": "sem-002",
+      "title": "Cache Consistency in Distributed Database Services",
+      "abstract": "A study of cache consistency, transaction isolation, and message queues.",
+      "year": 2025,
+      "venue": "OSDI",
+      "publicationDate": "2025-11-10",
+      "citationCount": 20,
+      "influentialCitationCount": 2,
+      "authors": [{"authorId": "a3", "name": "Carol Database"}],
+      "externalIds": {"DOI": "10.0000/db-example"},
+      "openAccessPdf": null
+    },
+    {
+      "paperId": "malformed",
+      "abstract": "Missing title should be skipped."
+    }
+  ]
+}

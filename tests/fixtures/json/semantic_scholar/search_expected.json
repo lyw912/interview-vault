@@ -1,0 +1,24 @@
+[
+  {
+    "source_id": "semantic_scholar",
+    "title": "Benchmarking Tool-Using Agents for Retrieval Augmented Generation",
+    "canonical_url": "https://www.semanticscholar.org/paper/sem-001",
+    "author": "Alice Researcher, Bob Agent",
+    "platform_item_id": "semantic_scholar:sem-001",
+    "arxiv_id": "2606.12345",
+    "doi": "10.0000/semantic-example",
+    "citation_count": 42,
+    "open_access_pdf_url": "https://arxiv.org/pdf/2606.12345"
+  },
+  {
+    "source_id": "semantic_scholar",
+    "title": "Cache Consistency in Distributed Database Services",
+    "canonical_url": "https://www.semanticscholar.org/paper/sem-002",
+    "author": "Carol Database",
+    "platform_item_id": "semantic_scholar:sem-002",
+    "arxiv_id": null,
+    "doi": "10.0000/db-example",
+    "citation_count": 20,
+    "open_access_pdf_url": null
+  }
+]
