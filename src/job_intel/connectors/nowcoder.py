@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,11 +24,16 @@ from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "nowcoder"
 SEARCH_ENDPOINT = "https://www.nowcoder.com/search"
+DISCUSS_DETAIL_BASE_URL = "https://www.nowcoder.com/discuss"
 DEFAULT_HEALTHCHECK_QUERY = "后端 面经"
 NOWCODER_COOKIE_ENV = "JOB_INTEL_NOWCODER_COOKIE"
 NOWCODER_USER_AGENT_ENV = "JOB_INTEL_NOWCODER_USER_AGENT"
 NOWCODER_COOKIE_FILE = "nowcoder.cookie"
 NOWCODER_HEADERS_FILE = "nowcoder.headers"
+PLATFORM_ITEM_PATTERN = re.compile(r"^discuss:(?P<id>\d+)$")
+NOWCODER_DISCUSS_URL_PATTERN = re.compile(
+    r"^https://www\.nowcoder\.com/discuss/(?P<id>\d+)(?:\D.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -115,11 +121,24 @@ class NowcoderConnector:
         return normalize_discuss_search_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        detail_url = _detail_url_from_ref(ref)
+        if detail_url is None:
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "Nowcoder source ref must include discuss platform id or canonical URL",
+            )
+        try:
+            response = self.client.get(detail_url)
+        except httpx.TimeoutException as exc:
+            raise NowcoderConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise NowcoderConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        html = _html_response_or_error(response)
         return FetchedSnapshot(
             source_ref=ref,
-            fetch_mode="unsupported",
-            status="unsupported",
-            error="Nowcoder detail fetch is not implemented in this slice",
+            fetch_mode="http_cookie",
+            status="success",
+            raw_payload=html,
         )
 
     def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
@@ -193,6 +212,10 @@ def build_search_url(query_text: str, *, limit: int = 20, page: int = 1) -> str:
         "size": str(limit),
     }
     return f"{SEARCH_ENDPOINT}?{urlencode(params)}"
+
+
+def build_discuss_detail_url(item_id: str) -> str:
+    return f"{DISCUSS_DETAIL_BASE_URL}/{item_id}"
 
 
 def load_nowcoder_auth_config(
@@ -275,6 +298,65 @@ def normalize_discuss_search_payload(payload: dict[str, Any]) -> list[DiscoveryR
             )
         )
     return results
+
+
+def _detail_url_from_ref(ref: SourceRef) -> str | None:
+    platform_item_id = _string_or_none(ref.platform_item_id)
+    if platform_item_id:
+        match = PLATFORM_ITEM_PATTERN.match(platform_item_id)
+        if match is not None:
+            return build_discuss_detail_url(match.group("id"))
+    match = NOWCODER_DISCUSS_URL_PATTERN.match(ref.canonical_url)
+    if match is None:
+        return None
+    return build_discuss_detail_url(match.group("id"))
+
+
+def _html_response_or_error(response: httpx.Response) -> str:
+    if response.status_code in {401, 403}:
+        raise NowcoderConnectorError(
+            ConnectorErrorCode.AUTH_REQUIRED,
+            f"Nowcoder detail returned HTTP {response.status_code}",
+        )
+    if response.status_code == 404:
+        raise NowcoderConnectorError(ConnectorErrorCode.NOT_FOUND, "Nowcoder detail returned 404")
+    if response.status_code == 429:
+        raise NowcoderConnectorError(
+            ConnectorErrorCode.RATE_LIMITED,
+            "Nowcoder detail returned HTTP 429",
+        )
+    if response.status_code >= 500:
+        raise NowcoderConnectorError(
+            ConnectorErrorCode.SERVER_ERROR,
+            f"Nowcoder detail returned HTTP {response.status_code}",
+        )
+    text = response.text
+    if _looks_blocked(text):
+        raise NowcoderConnectorError(
+            ConnectorErrorCode.BLOCKED_OR_CAPTCHA,
+            "Nowcoder detail page requires login/captcha or was blocked",
+        )
+    if not text.strip():
+        raise NowcoderConnectorError(
+            ConnectorErrorCode.PARSE_EMPTY,
+            "Nowcoder detail HTML is empty",
+        )
+    return text
+
+
+def _looks_blocked(text: str) -> bool:
+    lowered = text.lower()
+    return any(
+        keyword in lowered or keyword in text
+        for keyword in (
+            "captcha",
+            "blocked",
+            "验证码",
+            "登录后查看",
+            "请登录",
+            "异常访问",
+        )
+    )
 
 
 def _extract_records(payload: dict[str, Any]) -> list[Any]:

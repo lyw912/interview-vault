@@ -4,7 +4,7 @@ import httpx
 import pytest
 import respx
 
-from job_intel.connectors.base import ConnectorStatus, SearchQuery
+from job_intel.connectors.base import ConnectorStatus, SearchQuery, SourceRef
 from job_intel.connectors.nowcoder import (
     NOWCODER_COOKIE_ENV,
     SEARCH_ENDPOINT,
@@ -16,6 +16,7 @@ from job_intel.connectors.nowcoder import (
 from job_intel.db.models import ConnectorErrorCode
 
 NOWCODER_FIXTURE = "tests/fixtures/json/nowcoder/discuss_search_sample.json"
+NOWCODER_DETAIL_FIXTURE = "tests/fixtures/html/nowcoder_detail_sample.html"
 
 
 def test_build_nowcoder_search_url_contains_parameters() -> None:
@@ -39,6 +40,103 @@ def test_nowcoder_connector_search_normalizes_http_response() -> None:
 
     assert len(results) == 2
     assert results[0].title == "字节后端一面二面面经"
+
+
+@respx.mock
+def test_nowcoder_connector_fetches_detail_html_from_url() -> None:
+    with open(NOWCODER_DETAIL_FIXTURE, encoding="utf-8") as handle:
+        html = handle.read()
+    respx.get("https://www.nowcoder.com/discuss/10002").mock(
+        return_value=httpx.Response(200, text=html)
+    )
+    connector = NowcoderConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="nowcoder",
+            canonical_url="https://www.nowcoder.com/discuss/10002",
+        )
+    )
+
+    assert snapshot.status == "success"
+    assert snapshot.fetch_mode == "http_cookie"
+    assert snapshot.raw_payload == html
+
+
+@respx.mock
+def test_nowcoder_connector_fetches_detail_html_from_platform_item_id() -> None:
+    with open(NOWCODER_DETAIL_FIXTURE, encoding="utf-8") as handle:
+        html = handle.read()
+    route = respx.get("https://www.nowcoder.com/discuss/10002").mock(
+        return_value=httpx.Response(200, text=html)
+    )
+    connector = NowcoderConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="nowcoder",
+            canonical_url="https://www.nowcoder.com/discuss/placeholder",
+            platform_item_id="discuss:10002",
+        )
+    )
+
+    assert snapshot.status == "success"
+    assert snapshot.raw_payload == html
+    assert route.called
+
+
+@respx.mock
+def test_nowcoder_connector_fetch_detail_maps_404_to_not_found() -> None:
+    respx.get("https://www.nowcoder.com/discuss/404").mock(return_value=httpx.Response(404))
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(source_id="nowcoder", canonical_url="https://www.nowcoder.com/discuss/404")
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.NOT_FOUND
+
+
+@respx.mock
+def test_nowcoder_connector_fetch_detail_maps_captcha_to_blocked() -> None:
+    respx.get("https://www.nowcoder.com/discuss/10002").mock(
+        return_value=httpx.Response(200, text="请完成验证码验证")
+    )
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(source_id="nowcoder", canonical_url="https://www.nowcoder.com/discuss/10002")
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.BLOCKED_OR_CAPTCHA
+
+
+@respx.mock
+def test_nowcoder_connector_fetch_detail_rejects_empty_html() -> None:
+    respx.get("https://www.nowcoder.com/discuss/10002").mock(
+        return_value=httpx.Response(200, text="   ")
+    )
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(source_id="nowcoder", canonical_url="https://www.nowcoder.com/discuss/10002")
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.PARSE_EMPTY
+
+
+def test_nowcoder_connector_rejects_unparseable_detail_ref() -> None:
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(source_id="nowcoder", canonical_url="https://www.nowcoder.com/profile/abc")
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.UNSUPPORTED
 
 
 @respx.mock

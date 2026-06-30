@@ -163,6 +163,27 @@
   - No LLM extraction.
   - No full comment crawling.
 
+## Detail Fetch Contract
+
+- Supported refs:
+  - `discuss:<id>` platform item ids.
+  - canonical URLs such as `https://www.nowcoder.com/discuss/<id>`.
+- Fetch mode:
+  - HTTP detail page fetch through the existing cookie/header-capable client.
+  - Returns raw HTML in a connector `FetchedSnapshot` with `fetch_mode = http_cookie`.
+- Error handling:
+  - Unparseable refs raise `unsupported`.
+  - 401/403 raises `auth_required`.
+  - 404 raises `not_found`.
+  - 429 raises `rate_limited`.
+  - 5xx raises `server_error`.
+  - captcha/login/block text raises `blocked_or_captcha`.
+  - empty HTML raises `parse_empty`.
+- Boundary:
+  - Unit tests use mocked HTTP and local HTML fixtures only.
+  - No live Nowcoder detail request is part of automated tests.
+  - No Playwright or captcha bypass is used in this slice.
+
 ## Question Map Outcomes
 
 - Input:
