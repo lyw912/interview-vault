@@ -46,7 +46,7 @@ def add_knowledge_item(session: Session) -> KnowledgeItem:
         document_id="doc-1",
         item_type=KnowledgeItemType.INTERVIEW_QUESTION,
         question_domains_json='["面试到底问什么"]',
-        target_domains_json='["AI Agent"]',
+        target_domains_json='["ai_agent"]',
         title="RAG Eval Failures",
         summary="Production Agent workflows need eval beyond happy-path tests.",
         evidence_refs_json='["doc-1#span-1"]',

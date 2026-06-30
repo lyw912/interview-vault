@@ -49,6 +49,18 @@ def test_create_leetcode_question_outcomes_from_json_detail(tmp_path: Path) -> N
 
     assert profile is not None
     assert outcome.target_profile.id == DEFAULT_LEETCODE_DISCUSS_TARGET_PROFILE_ID
+    target_domains = json.loads(profile.target_domains_json)
+    assert "database" in target_domains
+    assert "cache" in target_domains
+    assert "kafka" in target_domains
+    assert "message_queue" in target_domains
+    assert "distributed_systems" in target_domains
+    assert "consistency" in target_domains
+    assert "rate_limiting" in target_domains
+    assert "production_debugging" in target_domains
+    assert "interview questions" not in target_domains
+    assert "system design" not in target_domains
+    assert "backend" not in target_domains
     assert len(gaps) == 1
     assert len(tasks) == 1
     assert tasks[0].priority_tier == PriorityTier.P1
@@ -96,6 +108,14 @@ def test_create_leetcode_question_outcomes_from_html_detail_is_idempotent(
     assert len(tasks) == 1
     assert maps[2].depth_level == InterviewDepthLevel.PRODUCTION
     assert maps[0].role == "Applied AI Engineer"
+    target_domains = json.loads(first.target_profile.target_domains_json)
+    assert "ai_agent" in target_domains
+    assert "rag" in target_domains
+    assert "tool_calling" in target_domains
+    assert "observability" in target_domains
+    assert "production_debugging" in target_domains
+    assert "prompt_injection" in target_domains
+    assert "security" in target_domains
 
 
 def test_create_leetcode_question_outcomes_skips_detail_without_rounds(tmp_path: Path) -> None:

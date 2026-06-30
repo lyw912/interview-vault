@@ -39,7 +39,7 @@ def test_create_target_profile_records_json_fields(tmp_path: Path) -> None:
             name="AI backend interview",
             target_roles=["AI application engineer", "Go backend engineer"],
             target_companies=["ByteDance"],
-            target_domains=["AI Agent", "distributed systems"],
+            target_domains=["ai_agent", "distributed_systems"],
             priority_question_domains=["面试到底问什么", "真实工作里遇到什么具体问题"],
         )
 
@@ -83,7 +83,7 @@ def test_minimal_prep_outcome_links_gap_task_and_question_map(tmp_path: Path) ->
             name="Target",
             target_roles=["AI application engineer"],
             target_companies=[],
-            target_domains=["AI Agent"],
+            target_domains=["ai_agent"],
             priority_question_domains=[],
         )
 
@@ -126,7 +126,7 @@ def test_question_map_requires_evidence_refs(tmp_path: Path) -> None:
         )
 
 
-def test_target_profile_creation_is_idempotent(tmp_path: Path) -> None:
+def test_target_profile_creation_updates_json_fields(tmp_path: Path) -> None:
     with build_session(tmp_path) as session:
         first = create_target_profile(
             session,
@@ -142,12 +142,16 @@ def test_target_profile_creation_is_idempotent(tmp_path: Path) -> None:
             profile_id="profile",
             name="Changed",
             target_roles=["Other"],
-            target_companies=[],
-            target_domains=[],
-            priority_question_domains=[],
+            target_companies=["OpenAI"],
+            target_domains=["rag"],
+            priority_question_domains=["真实工作里遇到什么具体问题"],
         )
         persisted = session.get(TargetProfile, "profile")
 
     assert first.id == second.id
     assert persisted is not None
-    assert persisted.name == "Target"
+    assert persisted.name == "Changed"
+    assert json.loads(persisted.target_roles_json) == ["Other"]
+    assert json.loads(persisted.target_companies_json) == ["OpenAI"]
+    assert json.loads(persisted.target_domains_json) == ["rag"]
+    assert json.loads(persisted.priority_question_domains_json) == ["真实工作里遇到什么具体问题"]

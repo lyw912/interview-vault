@@ -99,8 +99,12 @@ def test_create_github_knowledge_item_from_extracted_document(tmp_path: Path) ->
     assert "Maintainer comments are present" in item.summary
     assert "Linked PR evidence" in item.summary
     assert "从一条内容扩展到证据链" in json.loads(item.question_domains_json)
-    assert "AI Agent" in json.loads(item.target_domains_json)
-    assert "production debugging" in json.loads(item.target_domains_json)
+    target_domains = json.loads(item.target_domains_json)
+    assert "ai_agent" in target_domains
+    assert "tool_calling" in target_domains
+    assert "tracing" in target_domains
+    assert "production_debugging" in target_domains
+    assert "github_evidence" not in target_domains
     assert any("PR evidence" in claim for claim in json.loads(item.claims_json))
     assert json.loads(item.evidence_refs_json) == [
         f"{document_id}#clean-text",

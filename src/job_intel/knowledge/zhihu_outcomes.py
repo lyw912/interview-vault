@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from sqlmodel import Session, col, select
 
+from job_intel.classification.technical_domains import classify_technical_domains
 from job_intel.db.models import (
     Candidate,
     Confidence,
@@ -97,7 +98,13 @@ def evaluate_zhihu_candidate(session: Session, *, candidate_id: str) -> ZhihuCan
             name="AI Agent / Go backend interview prep",
             target_roles=["AI application engineer", "Go backend engineer"],
             target_companies=["ByteDance", "TikTok Shop"],
-            target_domains=["AI Agent", "Go backend", "distributed systems", "risk/performance"],
+            target_domains=[
+                "ai_agent",
+                "go_backend",
+                "distributed_systems",
+                "risk_control",
+                "performance",
+            ],
             priority_question_domains=[
                 "面试到底问什么",
                 "候选人如何准备和复盘",
@@ -132,7 +139,7 @@ def classify_zhihu_discovery(discovery: DiscoveryResult) -> ZhihuSignal:
     source_roles = ["engineer"]
     evidence_types = ["technical_judgment"]
     question_domains = ["真实工作里遇到什么具体问题"]
-    target_domains = ["Go backend", "distributed systems"]
+    target_domains = ["go_backend", "distributed_systems"]
     gap_title: str | None = None
     task_title: str | None = None
     expected_output: str | None = None
@@ -158,7 +165,10 @@ def classify_zhihu_discovery(discovery: DiscoveryResult) -> ZhihuSignal:
         root_question = _root_question_for_topic(question_topic)
 
     if _contains_any(text, ["agent", "rag", "工具调用", "eval", "评测"]):
-        target_domains = ["AI Agent", "evaluation", "tool calling"]
+        target_domains = classify_technical_domains(
+            text,
+            existing=["ai_agent", "agent_eval", "tool_calling"],
+        )
         question_domains = list(dict.fromkeys([*question_domains, "真实工作里遇到什么具体问题"]))
         gap_title = gap_title or "AI Agent evaluation and tool-calling failure modes"
         task_title = task_title or "Summarize AI Agent evaluation failure modes"
@@ -172,7 +182,10 @@ def classify_zhihu_discovery(discovery: DiscoveryResult) -> ZhihuSignal:
         source_roles = ["engineer"]
         evidence_types = ["architecture_article", "technical_judgment"]
         question_domains = ["真实工作里遇到什么具体问题", "面试到底问什么"]
-        target_domains = ["Go backend", "performance", "production debugging"]
+        target_domains = classify_technical_domains(
+            text,
+            existing=["go_backend", "performance", "production_debugging"],
+        )
         gap_title = "Go runtime, profiling, and project deep-dive evidence"
         task_title = f"Build a Go performance deep-dive note from {discovery.title}"
         expected_output = "Runtime/GC/pprof mechanisms, diagnosis steps, and interview follow-ups."
@@ -183,7 +196,7 @@ def classify_zhihu_discovery(discovery: DiscoveryResult) -> ZhihuSignal:
         source_roles=source_roles,
         evidence_types=evidence_types,
         question_domains=question_domains,
-        target_domains=target_domains,
+        target_domains=classify_technical_domains(text, existing=target_domains),
         gap_title=gap_title,
         task_title=task_title,
         expected_output=expected_output,
@@ -231,13 +244,13 @@ def build_zhihu_rating_bundle(
     work_value = (
         Level.HIGH
         if set(resolved_signal.target_domains)
-        & {"AI Agent", "Go backend", "performance", "production debugging"}
+        & {"ai_agent", "go_backend", "performance", "production_debugging"}
         else Level.MEDIUM
     )
     technical_depth = (
         Level.HIGH
         if set(resolved_signal.target_domains)
-        & {"AI Agent", "Go backend", "performance", "production debugging"}
+        & {"ai_agent", "go_backend", "performance", "production_debugging"}
         else Level.MEDIUM
     )
     expansion_value = Level.HIGH if work_value == Level.HIGH else Level.MEDIUM

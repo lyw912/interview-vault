@@ -238,7 +238,7 @@
   - `framework_pain_point` for ordinary GitHub pain-point documents.
   - `evidence_chain` when linked PR or release evidence is present.
   - Question domains include framework pain points, evidence-chain expansion, and production problems when supported by evidence types.
-  - Target domains include GitHub evidence plus AI Agent and production debugging when text supports those labels.
+  - Target domains use canonical technical facets such as `ai_agent`, `tool_calling`, `tracing`, and `production_debugging` when text supports those labels. GitHub source identity remains source/evidence metadata, not a target domain.
 - Guardrails:
   - Missing structured extraction files fail explicitly.
   - Claims and evidence refs are derived from archived extracted document data.

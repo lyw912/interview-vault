@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from sqlmodel import Session
 
+from job_intel.classification.technical_domains import classify_technical_domains
 from job_intel.db.models import (
     InterviewDepthLevel,
     InterviewQuestionMap,
@@ -40,7 +41,7 @@ def create_leetcode_discuss_question_outcomes(
         name="LeetCode Discuss interview prep",
         target_roles=["AI application engineer", "Go backend engineer", "backend engineer"],
         target_companies=["ByteDance", "TikTok Shop", "OpenAI"],
-        target_domains=["interview questions", "system design", "AI Agent", "backend"],
+        target_domains=_target_domains(detail),
         priority_question_domains=[
             "Interview question breadth",
             "Company/role question map",
@@ -115,6 +116,20 @@ def _company_role(detail: LeetCodeDiscussDetailExtraction) -> str:
     company = detail.company or "Unknown company"
     role = detail.role or "Unknown role"
     return f"{company} {role}"
+
+
+def _target_domains(detail: LeetCodeDiscussDetailExtraction) -> list[str]:
+    question_text = " ".join(
+        question for round_item in detail.rounds for question in round_item.questions
+    )
+    comment_text = " ".join(detail.high_signal_comments)
+    return classify_technical_domains(
+        detail.title,
+        detail.clean_text,
+        question_text,
+        comment_text,
+        existing=["distributed_systems"],
+    )
 
 
 def _depth_level(round_name: str, questions: list[str]) -> InterviewDepthLevel:

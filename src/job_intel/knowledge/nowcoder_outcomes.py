@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from sqlmodel import Session
 
+from job_intel.classification.technical_domains import classify_technical_domains
 from job_intel.db.models import (
     InterviewDepthLevel,
     InterviewQuestionMap,
@@ -40,7 +41,7 @@ def create_nowcoder_question_outcomes(
         name="Nowcoder interview question prep",
         target_roles=["AI application engineer", "Go backend engineer", "backend engineer"],
         target_companies=["ByteDance", "TikTok Shop"],
-        target_domains=["interview questions", "Go backend", "AI Agent", "risk/performance"],
+        target_domains=_target_domains(detail),
         priority_question_domains=[
             "面试到底问什么",
             "题目、追问链路、轮次和公司/岗位差异",
@@ -117,6 +118,20 @@ def _company_role(detail: NowcoderDetailExtraction) -> str:
     company = detail.company or "Unknown company"
     role = detail.role or "Unknown role"
     return f"{company} {role}"
+
+
+def _target_domains(detail: NowcoderDetailExtraction) -> list[str]:
+    question_text = " ".join(
+        question for round_item in detail.rounds for question in round_item.questions
+    )
+    comment_text = " ".join(detail.high_signal_comments)
+    return classify_technical_domains(
+        detail.title,
+        detail.clean_text,
+        question_text,
+        comment_text,
+        existing=["ai_agent", "go_backend", "distributed_systems", "risk_control"],
+    )
 
 
 def _depth_level(round_name: str, questions: list[str]) -> InterviewDepthLevel:

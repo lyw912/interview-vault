@@ -45,6 +45,15 @@ def create_target_profile(
 ) -> TargetProfile:
     existing = session.get(TargetProfile, profile_id)
     if existing is not None:
+        existing.name = name
+        existing.target_roles_json = _json_dump(target_roles)
+        existing.target_companies_json = _json_dump(target_companies)
+        existing.target_domains_json = _json_dump(target_domains)
+        existing.priority_question_domains_json = _json_dump(priority_question_domains)
+        existing.excluded_domains_json = _json_dump(excluded_domains or [])
+        session.add(existing)
+        session.commit()
+        session.refresh(existing)
         return existing
 
     profile = TargetProfile(

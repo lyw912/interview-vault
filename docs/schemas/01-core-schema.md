@@ -506,3 +506,46 @@ review_card:
 - comment_supplement.
 - second_hand_repost.
 - marketing_content.
+
+### target_domain
+
+Use `target_domains` as technical/preparation facets, not as a replacement for high-level `question_domains`.
+Keep values controlled and reasonably fine-grained so search expansion, filtering, and review can distinguish topics such as databases, Redis, message queues, and distributed systems.
+Projection code for every source must store canonical values from this vocabulary in JSON fields. Source-specific search words, Chinese/English aliases, platform labels, and display names should map into these values through shared classification code or an equivalent explicit mapping; do not store free-form labels such as `backend`, `system design`, `interview questions`, `AI Agent`, or `Go backend` as target domains.
+When adding a new source projection, add fixture-backed assertions for the target domains it produces. Add new vocabulary values only as incremental schema patches after checking that existing values cannot represent the topic.
+
+- ai_agent.
+- agent_eval.
+- rag.
+- tool_calling.
+- workflow_orchestration.
+- memory.
+- prompt_injection.
+- safety.
+- go_backend.
+- go_runtime.
+- performance.
+- pprof.
+- distributed_systems.
+- consistency.
+- availability.
+- cache.
+- database.
+- transaction.
+- redis.
+- message_queue.
+- kafka.
+- rate_limiting.
+- degradation.
+- idempotency.
+- observability.
+- tracing.
+- metrics.
+- production_debugging.
+- risk_control.
+- security.
+- ecommerce.
+- payment.
+- inventory.
+
+Allowed display labels can be derived at UI/export time. Store canonical snake_case values in DB JSON fields.

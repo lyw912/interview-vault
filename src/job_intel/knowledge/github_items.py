@@ -4,6 +4,7 @@ from pathlib import Path
 
 from sqlmodel import Session
 
+from job_intel.classification.technical_domains import classify_technical_domains
 from job_intel.db.models import (
     ExtractedDocument,
     KnowledgeItem,
@@ -139,19 +140,11 @@ def _question_domains(structured: dict[str, object]) -> list[str]:
 
 
 def _target_domains(structured: dict[str, object]) -> list[str]:
-    text = " ".join(
-        [
-            str(structured.get("title") or ""),
-            str(structured.get("clean_text") or ""),
-            " ".join(_list_field(structured, "maintainer_comments")),
-        ]
-    ).lower()
-    domains = ["GitHub evidence"]
-    if any(keyword in text for keyword in ("agent", "tool call", "rag", "trace")):
-        domains.append("AI Agent")
-    if any(keyword in text for keyword in ("latency", "production", "debugging", "metrics")):
-        domains.append("production debugging")
-    return domains
+    return classify_technical_domains(
+        str(structured.get("title") or ""),
+        str(structured.get("clean_text") or ""),
+        " ".join(_list_field(structured, "maintainer_comments")),
+    )
 
 
 def _priority(structured: dict[str, object]) -> PriorityTier:
