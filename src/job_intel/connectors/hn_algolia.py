@@ -294,6 +294,8 @@ def _normalize_hit(item: dict[str, Any]) -> DiscoveryResult | None:
             "external_url": _string_or_none(item.get("url") or item.get("story_url")),
             "points": _int_or_none(item.get("points")),
             "num_comments": _int_or_none(item.get("num_comments")),
+            "vote_count": _int_or_none(item.get("points")),
+            "comment_count": _int_or_none(item.get("num_comments")),
             "created_at": _string_or_none(item.get("created_at")),
             "created_at_i": _int_or_none(item.get("created_at_i")),
             "tags": tags,

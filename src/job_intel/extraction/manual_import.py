@@ -24,6 +24,7 @@ from job_intel.db.models import (
 from job_intel.db.models import (
     DiscoveryResult as DbDiscoveryResult,
 )
+from job_intel.scoring.candidate_ranking import RankedCandidate, rank_discovery_results
 
 MANUAL_SOURCE_ID = "manual"
 
@@ -69,6 +70,8 @@ class SourceImportItem:
     platform_item_id: str | None = None
     original_rank: int | None = None
     raw_payload: dict[str, object] | None = None
+    rank_reasons: tuple[str, ...] = ()
+    ranking_signals: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -223,6 +226,8 @@ def import_source_item(
         "original_rank": item.original_rank,
         "source_text": item.source_text,
         "raw_payload": item.raw_payload,
+        "rank_reasons": list(item.rank_reasons),
+        "ranking_signals": item.ranking_signals,
         "imported_at": utc_now().isoformat(),
     }
     archived = write_archive_blob(
@@ -302,7 +307,10 @@ def import_discovery_results(
     results: list[ConnectorDiscoveryResult],
 ) -> SourceBatchImportResult:
     imported: list[SourceImportResult] = []
-    for rank, result in enumerate(results, start=1):
+    ranked_results = rank_discovery_results(results)
+    for ranked in ranked_results:
+        result = ranked.result
+        original_rank = ranked.signals.source_rank
         raw_payload = result.raw_payload or {}
         raw_platform_item_id = raw_payload.get("platform_item_id")
         imported.append(
@@ -321,9 +329,27 @@ def import_discovery_results(
                     author=result.author,
                     published_at=result.published_at,
                     platform_item_id=str(raw_platform_item_id) if raw_platform_item_id else None,
-                    original_rank=rank,
+                    original_rank=original_rank,
                     raw_payload=raw_payload,
+                    rank_reasons=ranked.reasons,
+                    ranking_signals=_ranking_signals_payload(ranked),
                 ),
             )
         )
     return SourceBatchImportResult(items=imported)
+
+
+def _ranking_signals_payload(ranked: RankedCandidate) -> dict[str, object]:
+    signals = ranked.signals
+    return {
+        "published_at": signals.published_at.isoformat() if signals.published_at else None,
+        "comment_count": signals.comment_count,
+        "view_count": signals.view_count,
+        "vote_count": signals.vote_count,
+        "favorite_count": signals.favorite_count,
+        "source_rank": signals.source_rank,
+        "keyword_hits": list(signals.keyword_hits),
+        "interview_hits": list(signals.interview_hits),
+        "noise_hits": list(signals.noise_hits),
+        "rank_key": list(ranked.rank_key),
+    }

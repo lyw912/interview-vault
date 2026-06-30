@@ -47,7 +47,11 @@ def test_evaluate_zhihu_candidate_updates_priority_and_prep_outcome(tmp_path: Pa
             json_path=FIXTURE_PATH,
             query_text="AI Agent 面试",
         )
-        candidate = imported.items[0].candidate
+        candidate = next(
+            item.candidate
+            for item in imported.items
+            if item.discovery_result.title == "AI Agent 工程化面试会问什么？"
+        )
         outcome = evaluate_zhihu_candidate(session, candidate_id=candidate.id)
         persisted = session.get(Candidate, candidate.id)
         gaps = session.exec(select(PrepGap)).all()

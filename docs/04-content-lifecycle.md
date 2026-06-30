@@ -112,3 +112,14 @@ Not every discovery result becomes a candidate worth fetching.
 Not every fetched snapshot becomes a knowledge item.
 Not every knowledge item triggers expansion.
 
+## Candidate Ranking Gate
+
+Before fetching details, discovery results should be ranked with deterministic, source-agnostic signals:
+
+- freshness: default first-pass window is content published since `2025-01-01`; current-year and recent recruiting-season material is preferred.
+- engagement: comments/replies are the strongest lightweight signal, followed by votes/points/stars, favorites/bookmarks, and views.
+- relevance hints: interview/preparation terms, target companies, AI Agent/RAG, Go/backend, risk, distributed systems, performance, and infrastructure terms.
+- source rank: keep the platform's original search rank as a tie-breaker, not as the only priority signal.
+- noise: training ads, paid course funnels, low-density resource dumps, and generic setup content are demoted before detail fetch.
+
+The ranking score is an internal sorting key only. It must not be presented as a 0-100 quality score and must keep human-readable reasons for why a candidate moved up or down.

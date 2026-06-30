@@ -247,6 +247,7 @@ def _normalize_paper(item: dict[str, Any]) -> DiscoveryResult | None:
             "publication_date": _string_or_none(item.get("publicationDate")),
             "citation_count": _int_or_none(item.get("citationCount")),
             "influential_citation_count": _int_or_none(item.get("influentialCitationCount")),
+            "vote_count": _int_or_none(item.get("citationCount")),
             "external_ids": external_ids,
             "open_access_pdf_url": _string_or_none(open_access_pdf.get("url")),
         },

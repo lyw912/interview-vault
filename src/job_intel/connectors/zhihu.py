@@ -392,6 +392,15 @@ def _string_or_none(value: object) -> str | None:
     return text if text else None
 
 
+def _int_or_none(value: object) -> int | None:
+    if value is None or not isinstance(value, int | str | float):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def normalize_search_v3_payload(payload: dict[str, Any]) -> list[DiscoveryResult]:
     raw_items = payload.get("data")
     if not isinstance(raw_items, list):
@@ -425,6 +434,21 @@ def normalize_search_v3_payload(payload: dict[str, Any]) -> list[DiscoveryResult
                 raw_payload={
                     "platform_item_id": f"{item_type}:{item_id}",
                     "item_type": item_type,
+                    "comment_count": _int_or_none(
+                        raw_object.get("comment_count")
+                        or raw_object.get("commentCount")
+                        or raw_object.get("answer_count")
+                    ),
+                    "vote_count": _int_or_none(
+                        raw_object.get("voteup_count")
+                        or raw_object.get("vote_count")
+                        or raw_object.get("upvote_count")
+                    ),
+                    "favorite_count": _int_or_none(
+                        raw_object.get("favorite_count")
+                        or raw_object.get("favlists_count")
+                        or raw_object.get("bookmark_count")
+                    ),
                     "raw": raw_object,
                 },
             )

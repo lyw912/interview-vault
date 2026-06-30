@@ -26,6 +26,10 @@ def test_zhihu_search_v3_fixture_replay_matches_expected_output() -> None:
     ]
 
     assert simplified == expected
+    assert results[0].raw_payload is not None
+    assert results[0].raw_payload["comment_count"] == 12
+    assert results[0].raw_payload["vote_count"] == 88
+    assert results[0].raw_payload["favorite_count"] == 21
 
 
 def test_zhihu_search_v3_fixture_skips_unknown_result_types() -> None:

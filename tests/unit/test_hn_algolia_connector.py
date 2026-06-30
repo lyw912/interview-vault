@@ -68,6 +68,9 @@ def test_normalize_search_payload_matches_expected_fixture() -> None:
     assert len(results) == 2
     assert "retrieval drift" in results[1].snippet
     assert results[0].published_at is not None
+    assert results[0].raw_payload is not None
+    assert results[0].raw_payload["comment_count"] == results[0].raw_payload["num_comments"]
+    assert results[0].raw_payload["vote_count"] == results[0].raw_payload["points"]
 
 
 @respx.mock

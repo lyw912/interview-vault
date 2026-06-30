@@ -218,6 +218,7 @@ def _normalize_paper(item: dict[str, Any]) -> DiscoveryResult | None:
     if paper_id is None or title is None or abstract is None:
         return None
     repositories = _repositories(item.get("repositories") or item.get("code"))
+    max_stars = _max_repository_stars(repositories)
     tasks = _named_objects(item.get("tasks"))
     methods = _named_objects(item.get("methods"))
     datasets = _named_objects(item.get("datasets"))
@@ -255,6 +256,8 @@ def _normalize_paper(item: dict[str, Any]) -> DiscoveryResult | None:
             "repository_urls": [
                 repository["url"] for repository in repositories if repository.get("url")
             ],
+            "stars": max_stars,
+            "vote_count": max_stars,
         },
     )
 
@@ -319,6 +322,15 @@ def _repositories(value: object) -> list[dict[str, Any]]:
                 }
             )
     return repositories
+
+
+def _max_repository_stars(repositories: list[dict[str, Any]]) -> int | None:
+    stars = [
+        value
+        for repository in repositories
+        if isinstance((value := repository.get("stars")), int)
+    ]
+    return max(stars) if stars else None
 
 
 def _string_or_none(value: object) -> str | None:
