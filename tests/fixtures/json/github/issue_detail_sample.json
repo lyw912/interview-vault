@@ -1,0 +1,42 @@
+{
+  "issue": {
+    "number": 321,
+    "title": "Tool calling retries lose trace context",
+    "html_url": "https://github.com/langchain-ai/langgraph/issues/321",
+    "repository": {
+      "full_name": "langchain-ai/langgraph"
+    },
+    "user": {
+      "login": "framework-user"
+    },
+    "state": "open",
+    "body": "When a tool call fails and retries, trace context is lost, making production debugging hard. Reproduction included a failed tool call and missing span id.",
+    "labels": [
+      {
+        "name": "bug"
+      },
+      {
+        "name": "tool-calling"
+      }
+    ],
+    "created_at": "2024-06-01T00:00:00Z"
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "maintainer-a",
+        "type": "User"
+      },
+      "author_association": "MEMBER",
+      "body": "Confirmed limitation. Workaround: pass the trace id explicitly in the retry config. Fix is linked in PR #456 and will ship in v0.2.1.",
+      "created_at": "2024-06-02T00:00:00Z"
+    },
+    {
+      "user": {
+        "login": "bot"
+      },
+      "author_association": "NONE",
+      "body": "Marked stale."
+    }
+  ]
+}

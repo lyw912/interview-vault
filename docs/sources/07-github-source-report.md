@@ -141,6 +141,35 @@
   - Healthcheck proves only current token/search reachability.
   - It does not persist tokens, private repo content, or raw snapshots.
 
+## Detail Extraction Fixture Contract
+
+- Inputs:
+  - Archived REST issue detail plus comments.
+  - Archived GraphQL discussion detail plus comments.
+  - No live request is required for extraction replay.
+- Output fields:
+  - item type: issue or discussion.
+  - title.
+  - canonical URL.
+  - repository.
+  - number.
+  - author.
+  - clean text.
+  - maintainer comments.
+  - workaround snippets.
+  - linked PR refs.
+  - evidence type hints.
+- Current extraction rules:
+  - Treat `MEMBER`, `OWNER`, and `COLLABORATOR` comments as maintainer comments unless they are bot/stale-only comments.
+  - Detect `Workaround:` snippets.
+  - Detect `PR #123` references.
+  - Detect release-like version mentions such as `v0.2.1`.
+  - Mark production symptoms when text mentions production, latency, trace, metrics, dashboard, or debugging.
+- Non-goals:
+  - No timeline crawling yet.
+  - No PR/release detail fetch yet.
+  - No semantic cross-repo clustering yet.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search
