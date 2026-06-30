@@ -60,10 +60,24 @@ uv run playwright install chromium
 
 复制 `.env.example` 为 `.env` 后再填真实值。不要提交 `.env`。
 
-推荐把 cookies/session/API key 放到 repo 外：
+本地开发推荐把 cookies/session/API key 放到仓库根目录的 `.secrets/`：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\
+.secrets/
+```
+
+`.env` 和 `.secrets/` 都必须被 `.gitignore` 忽略；它们可以放在项目目录里方便本机运行，但不得进入版本库。
+
+最小 `.env`：
+
+```dotenv
+JOB_INTEL_ENV=local
+JOB_INTEL_DATA_DIR=./data
+JOB_INTEL_DATABASE_URL=sqlite:///./data/job_intel.db
+JOB_INTEL_SECRETS_DIR=./.secrets
+JOB_INTEL_GITHUB_TOKEN=
+JOB_INTEL_CNBLOGS_TOKEN=
+RUN_LIVE_CONNECTOR_TESTS=0
 ```
 
 仓库中不得提交：
@@ -78,11 +92,11 @@ uv run playwright install chromium
 
 离线导入不需要 cookie。只有运行 Zhihu live healthcheck 或后续 live connector 时才需要外部配置。
 
-支持两种 repo 外文件：
+支持两种本地 ignored 文件：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\zhihu.cookie
-%USERPROFILE%\.job-intel\secrets\zhihu.headers
+.secrets\zhihu.cookie
+.secrets\zhihu.headers
 ```
 
 `zhihu.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
@@ -101,7 +115,7 @@ x-zse-96: ...
 也可以用环境变量临时提供：
 
 ```powershell
-$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_SECRETS_DIR="./.secrets"
 $env:JOB_INTEL_ZHIHU_COOKIE="z_c0=..."
 $env:JOB_INTEL_ZHIHU_USER_AGENT="Mozilla/5.0 ..."
 uv run job-intel healthcheck-zhihu
@@ -109,17 +123,17 @@ uv run job-intel healthcheck-zhihu
 
 优先级：`JOB_INTEL_ZHIHU_COOKIE` > `zhihu.headers` > `zhihu.cookie`。
 
-不要把这些文件复制到仓库内。
+不要提交这些文件。
 
 ### Nowcoder Cookie/Header 配置
 
 离线 fixture replay 不需要 cookie。只有运行 Nowcoder live healthcheck 或后续 live connector 时才需要外部配置。
 
-支持两种 repo 外文件：
+支持两种本地 ignored 文件：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\nowcoder.cookie
-%USERPROFILE%\.job-intel\secrets\nowcoder.headers
+.secrets\nowcoder.cookie
+.secrets\nowcoder.headers
 ```
 
 `nowcoder.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
@@ -138,7 +152,7 @@ x-requested-with: XMLHttpRequest
 也可以用环境变量临时提供：
 
 ```powershell
-$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_SECRETS_DIR="./.secrets"
 $env:JOB_INTEL_NOWCODER_COOKIE="NOWCODERUID=..."
 $env:JOB_INTEL_NOWCODER_USER_AGENT="Mozilla/5.0 ..."
 uv run job-intel healthcheck-nowcoder
@@ -146,17 +160,17 @@ uv run job-intel healthcheck-nowcoder
 
 优先级：`JOB_INTEL_NOWCODER_COOKIE` > `nowcoder.headers` > `nowcoder.cookie`。
 
-不要把这些文件复制到仓库内。
+不要提交这些文件。
 
 ### LeetCode Cookie/Header 配置
 
 LeetCode Discuss fixture replay 不需要 cookie。只有运行 live healthcheck 或后续 live connector 时才需要外部配置。
 
-支持两种 repo 外文件：
+支持两种本地 ignored 文件：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\leetcode.cookie
-%USERPROFILE%\.job-intel\secrets\leetcode.headers
+.secrets\leetcode.cookie
+.secrets\leetcode.headers
 ```
 
 `leetcode.cookie` 只放浏览器 Network 面板中复制出的完整 `Cookie` header 值。
@@ -166,16 +180,16 @@ LeetCode Discuss fixture replay 不需要 cookie。只有运行 live healthcheck
 ```text
 User-Agent: Mozilla/5.0 ...
 Cookie: LEETCODE_SESSION=...; csrftoken=...
-Referer: https://leetcode.com/discuss/interview-experience
+Referer: https://leetcode.cn/discuss/interview-experience
 x-csrftoken: ...
 ```
 
-推荐从浏览器 DevTools 的 Network 面板中选择一次 LeetCode GraphQL discuss 请求，复制必要请求头到 `leetcode.headers`。通常 cookie 之外还需要 CSRF 相关头；以浏览器真实请求为准。
+推荐从浏览器 DevTools 的 Network 面板中选择一次 LeetCode China GraphQL discuss 请求，复制必要请求头到 `leetcode.headers`。通常 cookie 之外还需要 CSRF 相关头；以浏览器真实请求为准。
 
 也可以用环境变量临时提供：
 
 ```powershell
-$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_SECRETS_DIR="./.secrets"
 $env:JOB_INTEL_LEETCODE_COOKIE="LEETCODE_SESSION=..."
 $env:JOB_INTEL_LEETCODE_USER_AGENT="Mozilla/5.0 ..."
 uv run job-intel healthcheck-leetcode-discuss
@@ -183,51 +197,51 @@ uv run job-intel healthcheck-leetcode-discuss
 
 优先级：`JOB_INTEL_LEETCODE_COOKIE` > `leetcode.headers` > `leetcode.cookie`。
 
-不要把这些文件复制到仓库内。
+不要提交这些文件。
 
 ### GitHub Token 配置
 
 GitHub fixture replay 不需要 token。只有运行 live healthcheck 或后续 live connector 时才需要外部配置。
 
-支持 repo 外文件：
+支持本地 ignored 文件：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\github.token
+.secrets\github.token
 ```
 
 也可以用环境变量临时提供：
 
 ```powershell
-$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_SECRETS_DIR="./.secrets"
 $env:JOB_INTEL_GITHUB_TOKEN="github_pat_..."
 uv run job-intel healthcheck-github
 ```
 
 优先级：`JOB_INTEL_GITHUB_TOKEN` > `github.token`。
 
-不要把 token 文件复制到仓库内。
+不要提交 token 文件。
 
 ### Cnblogs Token 配置
 
 博客园 fixture replay 不需要 token。只有运行 live healthcheck 或后续 live connector 时才可能需要 OpenAPI token。
 
-支持 repo 外文件：
+支持本地 ignored 文件：
 
 ```text
-%USERPROFILE%\.job-intel\secrets\cnblogs.token
+.secrets\cnblogs.token
 ```
 
 也可以用环境变量临时提供：
 
 ```powershell
-$env:JOB_INTEL_SECRETS_DIR="$env:USERPROFILE\.job-intel\secrets"
+$env:JOB_INTEL_SECRETS_DIR="./.secrets"
 $env:JOB_INTEL_CNBLOGS_TOKEN="..."
 uv run job-intel healthcheck-cnblogs
 ```
 
 优先级：`JOB_INTEL_CNBLOGS_TOKEN` > `cnblogs.token`。
 
-不要把 token 文件复制到仓库内。
+不要提交 token 文件。
 
 ## Live Tests
 

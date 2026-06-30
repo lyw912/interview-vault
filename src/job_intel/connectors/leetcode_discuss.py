@@ -22,16 +22,16 @@ from job_intel.connectors.base import (
 from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "leetcode_discuss"
-BASE_URL = "https://leetcode.com"
-GRAPHQL_ENDPOINT = "https://leetcode.com/graphql"
-DEFAULT_HEALTHCHECK_QUERY = "backend interview experience"
+BASE_URL = "https://leetcode.cn"
+GRAPHQL_ENDPOINT = "https://leetcode.cn/graphql/"
+DEFAULT_HEALTHCHECK_QUERY = "后端 面经"
 LEETCODE_COOKIE_ENV = "JOB_INTEL_LEETCODE_COOKIE"
 LEETCODE_USER_AGENT_ENV = "JOB_INTEL_LEETCODE_USER_AGENT"
 LEETCODE_COOKIE_FILE = "leetcode.cookie"
 LEETCODE_HEADERS_FILE = "leetcode.headers"
 PLATFORM_ITEM_PATTERN = re.compile(r"^topic:(?P<id>[^:]+)$")
 DISCUSS_URL_PATTERN = re.compile(
-    r"^https://leetcode\.com/discuss/interview-experience/(?P<id>[^/]+)(?:/.*)?$"
+    r"^https://leetcode\.(?:cn|com)/discuss/interview-experience/(?P<id>[^/]+)(?:/.*)?$"
 )
 
 

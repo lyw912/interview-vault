@@ -68,7 +68,7 @@ def test_leetcode_discuss_connector_fetches_detail_json_from_url() -> None:
         SourceRef(
             source_id="leetcode_discuss",
             canonical_url=(
-                "https://leetcode.com/discuss/interview-experience/10001/"
+                "https://leetcode.cn/discuss/interview-experience/10001/"
                 "tiktok-backend-interview-experience"
             ),
         )
@@ -94,7 +94,7 @@ def test_leetcode_discuss_connector_fetches_detail_json_from_platform_item_id() 
     snapshot = connector.fetch_detail(
         SourceRef(
             source_id="leetcode_discuss",
-            canonical_url="https://leetcode.com/discuss/interview-experience/placeholder",
+            canonical_url="https://leetcode.cn/discuss/interview-experience/placeholder",
             platform_item_id="topic:10001",
         )
     )
@@ -115,7 +115,7 @@ def test_leetcode_discuss_connector_fetch_detail_maps_missing_article_to_not_fou
         connector.fetch_detail(
             SourceRef(
                 source_id="leetcode_discuss",
-                canonical_url="https://leetcode.com/discuss/interview-experience/404/missing",
+                canonical_url="https://leetcode.cn/discuss/interview-experience/404/missing",
             )
         )
 
@@ -131,7 +131,7 @@ def test_leetcode_discuss_connector_fetch_detail_maps_schema_changed() -> None:
         connector.fetch_detail(
             SourceRef(
                 source_id="leetcode_discuss",
-                canonical_url="https://leetcode.com/discuss/interview-experience/10001/topic",
+                canonical_url="https://leetcode.cn/discuss/interview-experience/10001/topic",
             )
         )
 
@@ -204,7 +204,7 @@ def test_load_leetcode_auth_config_reads_header_file(tmp_path) -> None:
     (secrets_dir / "leetcode.headers").write_text(
         "User-Agent: Mozilla/5.0\n"
         "Cookie: LEETCODE_SESSION=abc; csrftoken=csrf-token\n"
-        "Referer: https://leetcode.com/discuss/interview-experience\n"
+        "Referer: https://leetcode.cn/discuss/interview-experience\n"
         "x-csrftoken: csrf-token\n",
         encoding="utf-8",
     )
@@ -215,7 +215,7 @@ def test_load_leetcode_auth_config_reads_header_file(tmp_path) -> None:
     assert config.user_agent == "Mozilla/5.0"
     assert config.headers is not None
     assert config.headers["Cookie"] == "LEETCODE_SESSION=abc; csrftoken=csrf-token"
-    assert config.headers["Referer"] == "https://leetcode.com/discuss/interview-experience"
+    assert config.headers["Referer"] == "https://leetcode.cn/discuss/interview-experience"
     assert config.headers["X-Csrftoken"] == "csrf-token"
     connector = LeetCodeDiscussConnector(headers=config.headers)
     assert connector.client.headers["X-Csrftoken"] == "csrf-token"

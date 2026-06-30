@@ -1,3 +1,4 @@
+import asyncio
 import json
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from job_intel.extraction.manual_import import ManualImportInput, import_manual_
 from job_intel.extraction.zhihu_batch_import import import_zhihu_search_json
 from job_intel.knowledge.github_items import create_github_knowledge_item
 from job_intel.knowledge.zhihu_outcomes import evaluate_zhihu_candidates
+from job_intel.tools.browser_login_export import TARGETS, export_login_headers
 
 app = typer.Typer(no_args_is_help=True, help="Local job/interview intelligence tools.")
 
@@ -277,6 +279,22 @@ def healthcheck_cnblogs() -> None:
     finally:
         connector.close()
     typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+
+
+@app.command("browser-login-export")
+def browser_login_export_command(
+    platform: str = typer.Argument(..., help=f"One of: {', '.join(sorted(TARGETS))}"),
+) -> None:
+    """Open a browser for manual login and export cookies as repo-local headers."""
+    if platform not in TARGETS:
+        raise typer.BadParameter(f"platform must be one of: {', '.join(sorted(TARGETS))}")
+    settings = get_settings()
+    if settings.secrets_dir is None:
+        raise typer.BadParameter("JOB_INTEL_SECRETS_DIR must be configured")
+    output_path = asyncio.run(
+        export_login_headers(target_name=platform, secrets_dir=settings.secrets_dir)
+    )
+    typer.echo(f"exported: {output_path}")
 
 
 @app.command("evaluate-zhihu-candidates")

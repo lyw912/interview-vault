@@ -162,6 +162,17 @@ def test_nowcoder_connector_maps_non_object_payload_to_schema_changed() -> None:
 
 
 @respx.mock
+def test_nowcoder_connector_maps_non_json_response_to_schema_changed() -> None:
+    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, text="<html></html>"))
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.search(SearchQuery(source_id="nowcoder", query_text="shape changed"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.SCHEMA_CHANGED
+
+
+@respx.mock
 def test_nowcoder_connector_maps_captcha_message_to_blocked() -> None:
     respx.get(SEARCH_ENDPOINT).mock(
         return_value=httpx.Response(200, json={"message": "请完成验证码验证"})

@@ -111,7 +111,19 @@ class NowcoderConnector:
                 f"Nowcoder search returned HTTP {response.status_code}",
             )
 
-        payload = response.json()
+        try:
+            payload = response.json()
+        except ValueError as exc:
+            text = response.text
+            if _looks_blocked(text):
+                raise NowcoderConnectorError(
+                    ConnectorErrorCode.BLOCKED_OR_CAPTCHA,
+                    "Nowcoder search returned blocked/captcha HTML",
+                ) from exc
+            raise NowcoderConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "Nowcoder search response is not JSON",
+            ) from exc
         if not isinstance(payload, dict):
             raise NowcoderConnectorError(
                 ConnectorErrorCode.SCHEMA_CHANGED,
