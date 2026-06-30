@@ -8,7 +8,10 @@ from job_intel import __version__
 from job_intel.config.settings import get_settings
 from job_intel.connectors.base import FetchedSnapshot as ConnectorFetchedSnapshot
 from job_intel.connectors.base import SourceRef
-from job_intel.connectors.github import build_github_connector_from_config
+from job_intel.connectors.github import (
+    GitHubConnector,
+    load_github_auth_config,
+)
 from job_intel.connectors.leetcode_discuss import build_leetcode_discuss_connector_from_config
 from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
@@ -133,6 +136,78 @@ def import_github_detail_json_command(
     )
 
 
+def import_github_detail_with_connector(
+    session: Session,
+    *,
+    data_dir: Path,
+    connector: GitHubConnector,
+    candidate_id: str,
+    url: str,
+    platform_item_id: str | None = None,
+) -> tuple[str, str, str]:
+    fetched = connector.fetch_detail(
+        SourceRef(source_id="github", canonical_url=url, platform_item_id=platform_item_id)
+    )
+    document_result = create_github_extracted_document(
+        session,
+        data_dir=data_dir,
+        candidate_id=candidate_id,
+        fetched=fetched,
+    )
+    item_result = create_github_knowledge_item(
+        session,
+        data_dir=data_dir,
+        document_id=document_result.document.id,
+    )
+    return (
+        document_result.snapshot.id,
+        document_result.document.id,
+        item_result.knowledge_item.id,
+    )
+
+
+@app.command("fetch-github-detail")
+def fetch_github_detail_command(
+    url: str = typer.Option(..., "--url", help="Canonical GitHub issue/discussion URL."),
+    candidate_id: str = typer.Option(..., "--candidate-id", help="Existing candidate id."),
+    platform_item_id: str | None = typer.Option(
+        None,
+        "--platform-item-id",
+        help="Optional platform id such as issue:owner/repo#123.",
+    ),
+) -> None:
+    """Fetch GitHub detail via API, then archive, extract, and project it locally."""
+    settings = get_settings()
+    auth_config = load_github_auth_config(secrets_dir=settings.secrets_dir)
+    if not auth_config.has_auth:
+        msg = (
+            "fetch-github-detail requires JOB_INTEL_GITHUB_TOKEN or "
+            "JOB_INTEL_SECRETS_DIR/github.token"
+        )
+        raise typer.BadParameter(msg)
+    connector = GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
+    engine = get_engine(settings)
+    init_db(engine)
+    try:
+        with Session(engine) as session:
+            snapshot_id, document_id, knowledge_item_id = import_github_detail_with_connector(
+                session,
+                data_dir=settings.data_dir,
+                connector=connector,
+                candidate_id=candidate_id,
+                url=url,
+                platform_item_id=platform_item_id,
+            )
+    finally:
+        connector.close()
+    typer.echo(
+        "fetched: "
+        f"snapshot={snapshot_id}, "
+        f"document={document_id}, "
+        f"knowledge_item={knowledge_item_id}"
+    )
+
+
 @app.command("healthcheck-zhihu")
 def healthcheck_zhihu() -> None:
     """Check Zhihu connector readiness using repo-external cookie/header config."""
@@ -173,7 +248,8 @@ def healthcheck_leetcode_discuss() -> None:
 def healthcheck_github() -> None:
     """Check GitHub connector readiness using repo-external token config."""
     settings = get_settings()
-    connector = build_github_connector_from_config(secrets_dir=settings.secrets_dir)
+    auth_config = load_github_auth_config(secrets_dir=settings.secrets_dir)
+    connector = GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
     try:
         health = connector.healthcheck()
     finally:

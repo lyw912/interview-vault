@@ -258,6 +258,22 @@
   - No live GitHub request is made.
   - Live detail fetch from URL remains a separate slice because it requires repo-external token config for reliable testing.
 
+## Live Detail Fetch CLI
+
+- Command:
+  - `job-intel fetch-github-detail --url <github-url> --candidate-id <id> [--platform-item-id <id>]`
+- Required external config:
+  - `JOB_INTEL_GITHUB_TOKEN`, or
+  - `JOB_INTEL_SECRETS_DIR/github.token`.
+- Behavior:
+  - Refuses to run without external token config.
+  - Fetches GitHub detail through the API connector.
+  - Archives raw payload, extracts document data, and creates/updates a knowledge item.
+  - Prints snapshot, document, and knowledge item ids.
+- Test boundary:
+  - Unit tests use mocked HTTP only.
+  - No live GitHub request is part of the automated test suite.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search
