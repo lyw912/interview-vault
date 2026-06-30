@@ -1,0 +1,30 @@
+[
+  {
+    "source_id": "papers_with_code",
+    "title": "Benchmarking Tool-Using Agents with Repository Feedback",
+    "canonical_url": "https://paperswithcode.com/paper/benchmarking-tool-using-agents-with",
+    "author": "Alice Researcher, Bob Agent",
+    "platform_item_id": "papers_with_code:pwc-001",
+    "arxiv_id": "2606.12345",
+    "paper_url": "https://arxiv.org/abs/2606.12345",
+    "repository_urls": ["https://github.com/agent-lab/agent-eval-traces"],
+    "tasks": ["Tool-Use Evaluation"],
+    "methods": ["Trace-Guided Agent Evaluation"],
+    "datasets": ["Production Agent Traces"],
+    "results": ["Agent Trace Benchmark"]
+  },
+  {
+    "source_id": "papers_with_code",
+    "title": "Cache Consistency Benchmarks for Distributed Database Services",
+    "canonical_url": "https://paperswithcode.com/paper/cache-consistency-benchmarks",
+    "author": "Carol Database",
+    "platform_item_id": "papers_with_code:pwc-002",
+    "arxiv_id": null,
+    "paper_url": "https://example.org/cache-consistency.pdf",
+    "repository_urls": ["https://github.com/systems-lab/cache-consistency-bench"],
+    "tasks": ["Distributed Consistency"],
+    "methods": [],
+    "datasets": ["Cache Invalidation Traces"],
+    "results": []
+  }
+]

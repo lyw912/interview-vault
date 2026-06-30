@@ -1,0 +1,64 @@
+{
+  "count": 3,
+  "next": "https://paperswithcode.com/api/v1/papers/?page=2&items_per_page=2",
+  "previous": null,
+  "results": [
+    {
+      "id": "pwc-001",
+      "title": "Benchmarking Tool-Using Agents with Repository Feedback",
+      "abstract": "We evaluate tool-calling agents, RAG retrieval quality, trace metrics, and repository feedback loops.",
+      "url": "https://paperswithcode.com/paper/benchmarking-tool-using-agents-with",
+      "paper_url": "https://arxiv.org/abs/2606.12345",
+      "arxiv_id": "2606.12345",
+      "published": "2026-06-01",
+      "authors": [
+        {"id": "a1", "name": "Alice Researcher"},
+        {"id": "a2", "name": "Bob Agent"}
+      ],
+      "repositories": [
+        {
+          "owner": "agent-lab",
+          "name": "agent-eval-traces",
+          "url": "https://github.com/agent-lab/agent-eval-traces",
+          "framework": "pytorch",
+          "stars": 4321
+        }
+      ],
+      "tasks": [
+        {"id": "task-1", "name": "Tool-Use Evaluation", "url": "https://paperswithcode.com/task/tool-use-evaluation"}
+      ],
+      "methods": [
+        {"id": "method-1", "name": "Trace-Guided Agent Evaluation"}
+      ],
+      "datasets": [
+        {"id": "dataset-1", "name": "Production Agent Traces"}
+      ],
+      "results": [
+        {"id": "result-1", "name": "Agent Trace Benchmark"}
+      ]
+    },
+    {
+      "id": "pwc-002",
+      "title": "Cache Consistency Benchmarks for Distributed Database Services",
+      "abstract": "A benchmark suite for database consistency, cache invalidation, message queues, and production recovery.",
+      "url": "https://paperswithcode.com/paper/cache-consistency-benchmarks",
+      "paper_url": "https://example.org/cache-consistency.pdf",
+      "published_date": "2025-11-10",
+      "authors": ["Carol Database"],
+      "repositories": [
+        {
+          "owner": "systems-lab",
+          "name": "cache-consistency-bench",
+          "github_url": "https://github.com/systems-lab/cache-consistency-bench",
+          "stars": "210"
+        }
+      ],
+      "tasks": ["Distributed Consistency"],
+      "datasets": ["Cache Invalidation Traces"]
+    },
+    {
+      "id": "malformed",
+      "abstract": "Missing title should be skipped."
+    }
+  ]
+}
