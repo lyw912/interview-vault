@@ -1,0 +1,42 @@
+{
+  "hits": [
+    {
+      "objectID": "43348434",
+      "title": "Strengthening AI Agent Hijacking Evaluations",
+      "url": "https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations",
+      "author": "StatsAreFun",
+      "created_at": "2025-03-12T22:38:03Z",
+      "created_at_i": 1741819083,
+      "points": 43,
+      "num_comments": 15,
+      "story_id": 43348434,
+      "children": [43376561, 43376577],
+      "_tags": ["story", "author_StatsAreFun", "story_43348434"],
+      "story_text": null,
+      "comment_text": null
+    },
+    {
+      "objectID": "42000001",
+      "title": "Ask HN: What actually breaks in production RAG systems?",
+      "url": null,
+      "author": "infra_practitioner",
+      "created_at": "2025-01-05T09:10:11Z",
+      "created_at_i": 1736068211,
+      "points": 128,
+      "num_comments": 67,
+      "story_id": 42000001,
+      "children": [42000002],
+      "_tags": ["story", "ask_hn", "author_infra_practitioner", "story_42000001"],
+      "story_text": "Teams mention retrieval drift, eval blind spots, tool timeout budgets, and cost ceilings."
+    },
+    {
+      "objectID": "malformed",
+      "url": "https://example.com/missing-title"
+    }
+  ],
+  "hitsPerPage": 2,
+  "nbHits": 3,
+  "nbPages": 2,
+  "page": 0,
+  "query": "agent evaluation"
+}

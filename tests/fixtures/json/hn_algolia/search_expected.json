@@ -1,0 +1,30 @@
+[
+  {
+    "source_id": "hn_algolia",
+    "title": "Strengthening AI Agent Hijacking Evaluations",
+    "canonical_url": "https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations",
+    "author": "StatsAreFun",
+    "platform_item_id": "hn_algolia:43348434",
+    "item_type": "story",
+    "hn_url": "https://news.ycombinator.com/item?id=43348434",
+    "external_url": "https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations",
+    "points": 43,
+    "num_comments": 15,
+    "tags": ["story", "author_StatsAreFun", "story_43348434"],
+    "child_ids": [43376561, 43376577]
+  },
+  {
+    "source_id": "hn_algolia",
+    "title": "Ask HN: What actually breaks in production RAG systems?",
+    "canonical_url": "https://news.ycombinator.com/item?id=42000001",
+    "author": "infra_practitioner",
+    "platform_item_id": "hn_algolia:42000001",
+    "item_type": "story",
+    "hn_url": "https://news.ycombinator.com/item?id=42000001",
+    "external_url": null,
+    "points": 128,
+    "num_comments": 67,
+    "tags": ["story", "ask_hn", "author_infra_practitioner", "story_42000001"],
+    "child_ids": [42000002]
+  }
+]

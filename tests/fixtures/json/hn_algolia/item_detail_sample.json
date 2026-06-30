@@ -1,0 +1,40 @@
+{
+  "id": 42000001,
+  "created_at": "2025-01-05T09:10:11Z",
+  "author": "infra_practitioner",
+  "title": "Ask HN: What actually breaks in production RAG systems?",
+  "url": null,
+  "text": "Teams mention retrieval drift, eval blind spots, tool timeout budgets, and cost ceilings.",
+  "points": 128,
+  "parent_id": null,
+  "children": [
+    {
+      "id": 42000002,
+      "created_at": "2025-01-05T10:00:00Z",
+      "author": "search_ops",
+      "text": "Retrieval drift shows up after <p>embedding model upgrades</p> unless you replay golden queries.",
+      "points": 31,
+      "parent_id": 42000001,
+      "children": [
+        {
+          "id": 42000003,
+          "created_at": "2025-01-05T10:10:00Z",
+          "author": "eval_builder",
+          "text": "The workaround is versioned corpora plus regression evals.",
+          "points": 12,
+          "parent_id": 42000002,
+          "children": []
+        }
+      ]
+    },
+    {
+      "id": 42000004,
+      "created_at": "2025-01-05T11:00:00Z",
+      "author": "agent_sre",
+      "text": "Tool calls need wall-clock budgets and partial failure accounting.",
+      "points": 22,
+      "parent_id": 42000001,
+      "children": []
+    }
+  ]
+}
