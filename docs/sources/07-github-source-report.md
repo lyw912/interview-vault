@@ -170,6 +170,23 @@
   - No PR/release detail fetch yet.
   - No semantic cross-repo clustering yet.
 
+## Evidence Chain Expansion Contract
+
+- Inputs:
+  - Fixture-backed `GitHubDetailExtraction`.
+  - Existing `expansion_budget`.
+  - Root id, parent item id, and evidence prefix.
+- Expansion rules:
+  - Linked `PR #123` creates a GitHub repo PR search task.
+  - Release-like refs such as `v0.2.1` create a follow-up verification task.
+  - Production symptoms create a neighboring repo issue search task.
+  - Details without maintainer, PR, release, workaround, or production evidence create a cancelled task with `stop_reason = low_marginal_value`.
+- Guardrails:
+  - Every generated task goes through expansion budget checks.
+  - Duplicate dedupe keys record `stop_reason = dedupe_hit`.
+  - No live GitHub request is made by expansion generation itself.
+  - No token, cookie, session, or private content is persisted.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search

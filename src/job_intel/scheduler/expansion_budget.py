@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlmodel import Session, col, select
@@ -66,7 +66,7 @@ def check_budget(
 
     if budget.status != ExpansionBudgetStatus.ACTIVE:
         return BudgetCheck(allowed=False, stop_reason=StopReason.BUDGET_EXHAUSTED)
-    if budget.expires_at <= checked_at:
+    if _as_utc_aware(budget.expires_at) <= _as_utc_aware(checked_at):
         budget.status = ExpansionBudgetStatus.EXPIRED
         session.add(budget)
         session.commit()
@@ -184,5 +184,59 @@ def create_expansion_task(
         consume_budget(session, budget=budget, delta=requested)
     else:
         session.commit()
+    session.refresh(task)
+    return task
+
+
+def _as_utc_aware(value: datetime) -> datetime:
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def create_stopped_expansion_task(
+    session: Session,
+    *,
+    budget: ExpansionBudget,
+    root_id: str,
+    parent_item_id: str,
+    depth: int,
+    expansion_type: ExpansionType,
+    reason: str,
+    dedupe_key: str,
+    target_source_ids: list[str],
+    stop_reason: StopReason,
+    parent_task_id: str | None = None,
+    query_text: str | None = None,
+    priority_tier: PriorityTier = PriorityTier.P3,
+) -> ExpansionTask:
+    existing = session.exec(
+        select(ExpansionTask).where(ExpansionTask.dedupe_key == dedupe_key)
+    ).one_or_none()
+    if existing is not None:
+        existing.stop_reason = StopReason.DEDUPE_HIT
+        session.add(existing)
+        session.commit()
+        session.refresh(existing)
+        return existing
+
+    task = ExpansionTask(
+        id=uuid4().hex,
+        root_id=root_id,
+        parent_item_id=parent_item_id,
+        parent_task_id=parent_task_id,
+        budget_id=budget.id,
+        depth=depth,
+        expansion_type=expansion_type,
+        query_text=query_text,
+        target_source_ids_json=json.dumps(target_source_ids),
+        priority_tier=priority_tier,
+        status=ExpansionTaskStatus.CANCELLED,
+        reason=reason,
+        dedupe_key=dedupe_key,
+        stop_reason=stop_reason,
+    )
+    session.add(task)
+    session.commit()
     session.refresh(task)
     return task
