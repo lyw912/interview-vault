@@ -209,6 +209,25 @@
   - No live GitHub request is made by expansion generation itself.
   - No token, cookie, session, or private content is persisted.
 
+## Archived Detail To Extracted Document Contract
+
+- Inputs:
+  - Successful connector `FetchedSnapshot` with raw issue/discussion detail payload.
+  - Existing candidate id.
+  - Local `data_dir`.
+- Archive outputs:
+  - Raw detail JSON under `data/archive/json/`.
+  - Clean text under `data/archive/raw/` as `text/plain`.
+  - Structured extraction JSON under `data/archive/json/`.
+- Database outputs:
+  - `fetched_snapshot` with `fetch_mode = api`, `status = success`, and `raw_json_path`.
+  - `extracted_document` with title, author, source roles, evidence types, clean text path, structured JSON path, linked PR refs, extracted entities, maintainer comment summary, and confidence.
+- Guardrails:
+  - Failed connector snapshots are rejected.
+  - Raw payload must contain issue or discussion detail.
+  - Repeated imports for the same candidate and URL update the same snapshot/document ids.
+  - SQLite and archive files remain source of truth; no Markdown projection is created in this slice.
+
 ## References
 
 - GitHub REST Search API: https://docs.github.com/en/rest/search/search
