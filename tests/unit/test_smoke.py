@@ -3,6 +3,7 @@ from typer.testing import CliRunner
 
 from job_intel.app.api import app as api_app
 from job_intel.app.cli import app as cli_app
+from job_intel.config.settings import get_settings
 
 
 def test_api_healthz() -> None:
@@ -55,9 +56,29 @@ def test_cli_github_healthcheck_reports_missing_external_token() -> None:
     assert "requires external token" in result.output
 
 
+def test_cli_github_healthcheck_reads_dotenv_token(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "JOB_INTEL_GITHUB_TOKEN=dotenv-token\nJOB_INTEL_SECRETS_DIR=\n",
+        encoding="utf-8",
+    )
+    settings = get_settings()
+    assert settings.github_token == "dotenv-token"
+
+
 def test_cli_cnblogs_healthcheck_reports_missing_external_token() -> None:
     runner = CliRunner()
     result = runner.invoke(cli_app, ["healthcheck-cnblogs"], env={"JOB_INTEL_SECRETS_DIR": ""})
     assert result.exit_code == 0
     assert "cnblogs: degraded" in result.output
     assert "external token" in result.output
+
+
+def test_cli_cnblogs_healthcheck_reads_dotenv_token(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "JOB_INTEL_CNBLOGS_TOKEN=dotenv-token\nJOB_INTEL_SECRETS_DIR=\n",
+        encoding="utf-8",
+    )
+    settings = get_settings()
+    assert settings.cnblogs_token == "dotenv-token"

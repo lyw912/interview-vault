@@ -179,7 +179,10 @@ def fetch_github_detail_command(
 ) -> None:
     """Fetch GitHub detail via API, then archive, extract, and project it locally."""
     settings = get_settings()
-    auth_config = load_github_auth_config(secrets_dir=settings.secrets_dir)
+    auth_config = load_github_auth_config(
+        secrets_dir=settings.secrets_dir,
+        env={"JOB_INTEL_GITHUB_TOKEN": settings.github_token or ""},
+    )
     if not auth_config.has_auth:
         msg = (
             "fetch-github-detail requires JOB_INTEL_GITHUB_TOKEN or "
@@ -249,7 +252,10 @@ def healthcheck_leetcode_discuss() -> None:
 def healthcheck_github() -> None:
     """Check GitHub connector readiness using repo-external token config."""
     settings = get_settings()
-    auth_config = load_github_auth_config(secrets_dir=settings.secrets_dir)
+    auth_config = load_github_auth_config(
+        secrets_dir=settings.secrets_dir,
+        env={"JOB_INTEL_GITHUB_TOKEN": settings.github_token or ""},
+    )
     connector = GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
     try:
         health = connector.healthcheck()
@@ -262,7 +268,10 @@ def healthcheck_github() -> None:
 def healthcheck_cnblogs() -> None:
     """Check Cnblogs connector readiness using repo-external token config if available."""
     settings = get_settings()
-    connector = build_cnblogs_connector_from_config(secrets_dir=settings.secrets_dir)
+    connector = build_cnblogs_connector_from_config(
+        secrets_dir=settings.secrets_dir,
+        env={"JOB_INTEL_CNBLOGS_TOKEN": settings.cnblogs_token or ""},
+    )
     try:
         health = connector.healthcheck()
     finally:

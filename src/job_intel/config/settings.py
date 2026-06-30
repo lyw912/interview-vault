@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     openai_base_url: str | None = Field(default=None, alias="OPENAI_BASE_URL")
+    github_token: str | None = None
+    cnblogs_token: str | None = None
 
 
 def get_settings() -> Settings:
