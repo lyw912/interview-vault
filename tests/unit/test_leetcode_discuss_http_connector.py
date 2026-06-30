@@ -4,18 +4,20 @@ import httpx
 import pytest
 import respx
 
-from job_intel.connectors.base import ConnectorStatus, SearchQuery
+from job_intel.connectors.base import ConnectorStatus, SearchQuery, SourceRef
 from job_intel.connectors.leetcode_discuss import (
     GRAPHQL_ENDPOINT,
     LEETCODE_COOKIE_ENV,
     LeetCodeDiscussConnector,
     LeetCodeDiscussConnectorError,
+    build_discuss_detail_graphql_payload,
     build_discuss_search_graphql_payload,
     load_leetcode_auth_config,
 )
 from job_intel.db.models import ConnectorErrorCode
 
 LEETCODE_FIXTURE = "tests/fixtures/json/leetcode/discuss_topics_sample.json"
+LEETCODE_DETAIL_FIXTURE = "tests/fixtures/json/leetcode/detail_sample.json"
 
 
 def test_build_discuss_search_graphql_payload_contains_query_and_limit() -> None:
@@ -25,6 +27,14 @@ def test_build_discuss_search_graphql_payload_contains_query_and_limit() -> None
     assert payload["variables"]["query"] == "backend interview"
     assert payload["variables"]["first"] == 5
     assert "ugcArticleDiscussionArticles" in payload["query"]
+
+
+def test_build_discuss_detail_graphql_payload_contains_topic_id() -> None:
+    payload = build_discuss_detail_graphql_payload("10001")
+
+    assert payload["operationName"] == "ugcArticleDiscussionArticle"
+    assert payload["variables"]["id"] == "10001"
+    assert "ugcArticleDiscussionArticle" in payload["query"]
 
 
 @respx.mock
@@ -40,6 +50,103 @@ def test_leetcode_discuss_connector_search_normalizes_graphql_response() -> None
 
     assert len(results) == 2
     assert results[0].title == "TikTok Backend Interview Experience"
+
+
+@respx.mock
+def test_leetcode_discuss_connector_fetches_detail_json_from_url() -> None:
+    with open(LEETCODE_DETAIL_FIXTURE, encoding="utf-8") as handle:
+        detail = json.load(handle)
+    respx.post(GRAPHQL_ENDPOINT).mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": {"ugcArticleDiscussionArticle": detail}},
+        )
+    )
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="leetcode_discuss",
+            canonical_url=(
+                "https://leetcode.com/discuss/interview-experience/10001/"
+                "tiktok-backend-interview-experience"
+            ),
+        )
+    )
+
+    assert snapshot.status == "success"
+    assert snapshot.fetch_mode == "api"
+    assert snapshot.raw_payload == detail
+
+
+@respx.mock
+def test_leetcode_discuss_connector_fetches_detail_json_from_platform_item_id() -> None:
+    with open(LEETCODE_DETAIL_FIXTURE, encoding="utf-8") as handle:
+        detail = json.load(handle)
+    route = respx.post(GRAPHQL_ENDPOINT).mock(
+        return_value=httpx.Response(
+            200,
+            json={"data": {"article": detail}},
+        )
+    )
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    snapshot = connector.fetch_detail(
+        SourceRef(
+            source_id="leetcode_discuss",
+            canonical_url="https://leetcode.com/discuss/interview-experience/placeholder",
+            platform_item_id="topic:10001",
+        )
+    )
+
+    assert snapshot.status == "success"
+    assert snapshot.raw_payload == detail
+    assert route.calls.last.request.url == GRAPHQL_ENDPOINT
+
+
+@respx.mock
+def test_leetcode_discuss_connector_fetch_detail_maps_missing_article_to_not_found() -> None:
+    respx.post(GRAPHQL_ENDPOINT).mock(
+        return_value=httpx.Response(200, json={"data": {"ugcArticleDiscussionArticle": None}})
+    )
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(
+                source_id="leetcode_discuss",
+                canonical_url="https://leetcode.com/discuss/interview-experience/404/missing",
+            )
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.NOT_FOUND
+
+
+@respx.mock
+def test_leetcode_discuss_connector_fetch_detail_maps_schema_changed() -> None:
+    respx.post(GRAPHQL_ENDPOINT).mock(return_value=httpx.Response(200, json=[]))
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(
+                source_id="leetcode_discuss",
+                canonical_url="https://leetcode.com/discuss/interview-experience/10001/topic",
+            )
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.SCHEMA_CHANGED
+
+
+def test_leetcode_discuss_connector_rejects_unparseable_detail_ref() -> None:
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
+        connector.fetch_detail(
+            SourceRef(source_id="leetcode_discuss", canonical_url="https://leetcode.com/problems")
+        )
+
+    assert exc_info.value.error_code == ConnectorErrorCode.UNSUPPORTED
 
 
 @respx.mock

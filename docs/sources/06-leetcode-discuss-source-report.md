@@ -161,6 +161,26 @@
   - No LLM extraction.
   - No full comment crawling.
 
+## Detail Fetch Contract
+
+- Supported refs:
+  - `topic:<id>` platform item ids.
+  - canonical URLs such as `https://leetcode.com/discuss/interview-experience/<id>/<slug>`.
+- Fetch mode:
+  - GraphQL-like detail request through the existing cookie/header-capable client.
+  - Returns raw detail JSON in a connector `FetchedSnapshot` with `fetch_mode = api`.
+- Error handling:
+  - Unparseable refs raise `unsupported`.
+  - 401/403 raises `auth_required`.
+  - 404 or null article raises `not_found`.
+  - 429 raises `rate_limited`.
+  - 5xx and GraphQL errors raise `server_error`.
+  - non-object or missing article payloads raise `schema_changed`.
+- Boundary:
+  - Unit tests use mocked HTTP and local fixtures only.
+  - The GraphQL-like request shape is treated as unofficial and unstable.
+  - No live LeetCode request, Playwright session, or captcha bypass is part of this slice.
+
 ## Question Map Outcomes
 
 - Input:

@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,6 +29,10 @@ LEETCODE_COOKIE_ENV = "JOB_INTEL_LEETCODE_COOKIE"
 LEETCODE_USER_AGENT_ENV = "JOB_INTEL_LEETCODE_USER_AGENT"
 LEETCODE_COOKIE_FILE = "leetcode.cookie"
 LEETCODE_HEADERS_FILE = "leetcode.headers"
+PLATFORM_ITEM_PATTERN = re.compile(r"^topic:(?P<id>[^:]+)$")
+DISCUSS_URL_PATTERN = re.compile(
+    r"^https://leetcode\.com/discuss/interview-experience/(?P<id>[^/]+)(?:/.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -93,28 +98,7 @@ class LeetCodeDiscussConnector:
                 str(exc),
             ) from exc
 
-        if response.status_code in {401, 403}:
-            raise LeetCodeDiscussConnectorError(
-                ConnectorErrorCode.AUTH_REQUIRED,
-                f"LeetCode Discuss search returned HTTP {response.status_code}",
-            )
-        if response.status_code == 429:
-            raise LeetCodeDiscussConnectorError(
-                ConnectorErrorCode.RATE_LIMITED,
-                "LeetCode Discuss search returned HTTP 429",
-            )
-        if response.status_code >= 500:
-            raise LeetCodeDiscussConnectorError(
-                ConnectorErrorCode.SERVER_ERROR,
-                f"LeetCode Discuss search returned HTTP {response.status_code}",
-            )
-
-        payload = response.json()
-        if not isinstance(payload, dict):
-            raise LeetCodeDiscussConnectorError(
-                ConnectorErrorCode.SCHEMA_CHANGED,
-                "LeetCode Discuss search payload is not JSON object",
-            )
+        payload = _json_response_or_error(response)
         errors = payload.get("errors")
         if isinstance(errors, list) and errors:
             message = _graphql_error_message(errors)
@@ -122,11 +106,40 @@ class LeetCodeDiscussConnector:
         return normalize_discuss_topics_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        topic_id = _topic_id_from_ref(ref)
+        if topic_id is None:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "LeetCode Discuss source ref must include topic platform id or canonical URL",
+            )
+        try:
+            response = self.client.post(
+                GRAPHQL_ENDPOINT,
+                json=build_discuss_detail_graphql_payload(topic_id),
+            )
+        except httpx.TimeoutException as exc:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.NETWORK_TIMEOUT,
+                str(exc),
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                str(exc),
+            ) from exc
+        payload = _json_response_or_error(response)
+        errors = payload.get("errors")
+        if isinstance(errors, list) and errors:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                _graphql_error_message(errors),
+            )
+        detail = _detail_article(payload)
         return FetchedSnapshot(
             source_ref=ref,
-            fetch_mode="unsupported",
-            status="unsupported",
-            error="LeetCode Discuss detail fetch is not implemented in this slice",
+            fetch_mode="api",
+            status="success",
+            raw_payload=detail,
         )
 
     def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
@@ -216,6 +229,19 @@ def build_discuss_search_graphql_payload(query_text: str, *, limit: int = 20) ->
     }
 
 
+def build_discuss_detail_graphql_payload(topic_id: str) -> dict[str, Any]:
+    return {
+        "operationName": "ugcArticleDiscussionArticle",
+        "variables": {"id": topic_id},
+        "query": (
+            "query ugcArticleDiscussionArticle($id: ID!) { "
+            "ugcArticleDiscussionArticle(id: $id) { "
+            "uuid id title slug content contentMarkdown body author { username } "
+            "createdAt updatedAt tags numComments viewCount url } }"
+        ),
+    }
+
+
 def load_leetcode_auth_config(
     *,
     secrets_dir: Path | None = None,
@@ -294,6 +320,70 @@ def normalize_discuss_topics_payload(payload: dict[str, Any]) -> list[DiscoveryR
             )
         )
     return results
+
+
+def _topic_id_from_ref(ref: SourceRef) -> str | None:
+    platform_item_id = _string_or_none(ref.platform_item_id)
+    if platform_item_id:
+        match = PLATFORM_ITEM_PATTERN.match(platform_item_id)
+        if match is not None:
+            return match.group("id")
+    match = DISCUSS_URL_PATTERN.match(ref.canonical_url)
+    if match is None:
+        return None
+    return match.group("id")
+
+
+def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
+    if response.status_code in {401, 403}:
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.AUTH_REQUIRED,
+            f"LeetCode Discuss returned HTTP {response.status_code}",
+        )
+    if response.status_code == 404:
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.NOT_FOUND,
+            "LeetCode Discuss returned HTTP 404",
+        )
+    if response.status_code == 429:
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.RATE_LIMITED,
+            "LeetCode Discuss returned HTTP 429",
+        )
+    if response.status_code >= 500:
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.SERVER_ERROR,
+            f"LeetCode Discuss returned HTTP {response.status_code}",
+        )
+    payload = response.json()
+    if not isinstance(payload, dict):
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.SCHEMA_CHANGED,
+            "LeetCode Discuss payload is not JSON object",
+        )
+    return payload
+
+
+def _detail_article(payload: dict[str, Any]) -> dict[str, Any]:
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise LeetCodeDiscussConnectorError(
+            ConnectorErrorCode.SCHEMA_CHANGED,
+            "LeetCode Discuss detail payload is missing data",
+        )
+    for key in ("ugcArticleDiscussionArticle", "article", "topic"):
+        value = data.get(key)
+        if value is None and key in data:
+            raise LeetCodeDiscussConnectorError(
+                ConnectorErrorCode.NOT_FOUND,
+                "LeetCode Discuss detail article not found",
+            )
+        if isinstance(value, dict):
+            return value
+    raise LeetCodeDiscussConnectorError(
+        ConnectorErrorCode.SCHEMA_CHANGED,
+        "LeetCode Discuss detail payload is missing article",
+    )
 
 
 def _extract_topics(payload: dict[str, Any]) -> list[Any]:
