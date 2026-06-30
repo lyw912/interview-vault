@@ -141,6 +141,28 @@
   - Healthcheck proves only current token/search reachability.
   - It does not persist tokens, private repo content, or raw snapshots.
 
+## Detail Fetch API Contract
+
+- Supported refs:
+  - `issue:<owner>/<repo>#<number>`.
+  - `discussion:<owner>/<repo>#<number>`.
+  - Canonical GitHub issue/discussion URLs when platform id is absent.
+- REST issue detail:
+  - Fetches `GET /repos/{owner}/{repo}/issues/{issue_number}`.
+  - Fetches `GET /repos/{owner}/{repo}/issues/{issue_number}/comments`.
+  - Returns one `FetchedSnapshot` with `{"issue": ..., "comments": [...]}`.
+- GraphQL discussion detail:
+  - Fetches repository `discussion(number: ...)` plus first comments.
+  - Returns one `FetchedSnapshot` with `{"discussion": ..., "comments": [...]}`.
+- Error handling:
+  - Unparseable refs raise `unsupported`.
+  - 404 raises `not_found`.
+  - non-object detail payloads and non-array REST comments raise `schema_changed`.
+  - timeout/server/rate-limit/auth failures keep explicit connector errors.
+- Boundary:
+  - Unit tests use mocked HTTP and fixtures only.
+  - Live detail tests require external token configuration and are not part of this slice.
+
 ## Detail Extraction Fixture Contract
 
 - Inputs:

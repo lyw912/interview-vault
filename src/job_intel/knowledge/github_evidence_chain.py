@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlmodel import Session
 
@@ -38,6 +39,7 @@ def create_github_evidence_chain_expansions(
     evidence_prefix: str,
     depth: int = 1,
     parent_task_id: str | None = None,
+    now: datetime | None = None,
 ) -> GitHubEvidenceExpansionOutcome:
     if not _has_evidence_chain_value(detail):
         stopped = create_stopped_expansion_task(
@@ -81,6 +83,7 @@ def create_github_evidence_chain_expansions(
                     query_text=f"repo:{detail.repository} is:pr {pr_number}",
                     priority_tier=PriorityTier.P1,
                     delta=BudgetDelta(tasks=1, network_requests=1),
+                    now=now,
                 )
             )
 
@@ -101,6 +104,7 @@ def create_github_evidence_chain_expansions(
                 query_text=query,
                 priority_tier=PriorityTier.P2,
                 delta=BudgetDelta(tasks=1, network_requests=1),
+                now=now,
             )
         )
 
@@ -121,6 +125,7 @@ def create_github_evidence_chain_expansions(
                 query_text=f"repo:{detail.repository} {topic}",
                 priority_tier=PriorityTier.P2,
                 delta=BudgetDelta(tasks=1, network_requests=1),
+                now=now,
             )
         )
 

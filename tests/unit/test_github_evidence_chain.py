@@ -63,6 +63,7 @@ def test_github_evidence_chain_creates_pr_release_and_neighbor_tasks(tmp_path: P
             root_id="root-github",
             parent_item_id="candidate-321",
             evidence_prefix="github-detail-321",
+            now=NOW,
         )
         session.refresh(budget)
         expansion_types = [task.expansion_type for task in outcome.tasks]
@@ -118,6 +119,7 @@ def test_github_evidence_chain_records_low_marginal_value_stop(tmp_path: Path) -
             root_id="root-github",
             parent_item_id="candidate-low",
             evidence_prefix="github-low",
+            now=NOW,
         )
         session.refresh(budget)
         task_count = len(outcome.tasks)
@@ -150,6 +152,7 @@ def test_github_evidence_chain_respects_budget_limit(tmp_path: Path) -> None:
             root_id="root-github",
             parent_item_id="candidate-321",
             evidence_prefix="github-detail-321",
+            now=NOW,
         )
         first_status = outcome.tasks[0].status
         stop_reasons = [task.stop_reason for task in outcome.tasks[1:]]
@@ -176,6 +179,7 @@ def test_github_evidence_chain_dedupes_repeated_tasks(tmp_path: Path) -> None:
             root_id="root-github",
             parent_item_id="candidate-321",
             evidence_prefix="github-detail-321",
+            now=NOW,
         )
         second = create_github_evidence_chain_expansions(
             session,
@@ -184,6 +188,7 @@ def test_github_evidence_chain_dedupes_repeated_tasks(tmp_path: Path) -> None:
             root_id="root-github",
             parent_item_id="candidate-321",
             evidence_prefix="github-detail-321",
+            now=NOW,
         )
         first_ids = [task.id for task in first.tasks]
         second_ids = [task.id for task in second.tasks]

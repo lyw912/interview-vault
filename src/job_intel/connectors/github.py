@@ -1,4 +1,5 @@
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -22,10 +23,18 @@ from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "github"
 REST_SEARCH_ISSUES_ENDPOINT = "https://api.github.com/search/issues"
+REST_REPOS_ENDPOINT = "https://api.github.com/repos"
 GRAPHQL_ENDPOINT = "https://api.github.com/graphql"
 DEFAULT_HEALTHCHECK_QUERY = "tool calling reliability"
 GITHUB_TOKEN_ENV = "JOB_INTEL_GITHUB_TOKEN"
 GITHUB_TOKEN_FILE = "github.token"
+DEFAULT_DETAIL_COMMENT_LIMIT = 20
+PLATFORM_ITEM_PATTERN = re.compile(
+    r"^(?P<kind>issue|discussion|pull):(?P<repo>[^#]+)#(?P<number>\d+)$"
+)
+GITHUB_URL_PATTERN = re.compile(
+    r"^https://github\.com/(?P<repo>[^/]+/[^/]+)/(?P<kind>issues|pull|discussions)/(?P<number>\d+)"
+)
 
 
 @dataclass(frozen=True)
@@ -36,6 +45,13 @@ class GitHubAuthConfig:
     @property
     def has_auth(self) -> bool:
         return self.token is not None and self.token.strip() != ""
+
+
+@dataclass(frozen=True)
+class ParsedGitHubRef:
+    kind: str
+    repo: str
+    number: int
 
 
 class GitHubConnectorError(RuntimeError):
@@ -113,14 +129,60 @@ class GitHubConnector:
         return normalize_discussions_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
+        parsed = _parse_source_ref(ref)
+        if parsed is None:
+            raise GitHubConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "GitHub source ref must include issue/discussion platform id or canonical URL",
+            )
+        if parsed.kind == "issue":
+            issue = self._get_issue(parsed.repo, parsed.number)
+            comments = self._get_issue_comments(
+                parsed.repo,
+                parsed.number,
+                limit=DEFAULT_DETAIL_COMMENT_LIMIT,
+            )
+            return FetchedSnapshot(
+                source_ref=ref,
+                fetch_mode="api",
+                status="success",
+                raw_payload={"issue": issue, "comments": comments},
+            )
+        if parsed.kind == "discussion":
+            discussion, comments = self._get_discussion(
+                parsed.repo,
+                parsed.number,
+                limit=DEFAULT_DETAIL_COMMENT_LIMIT,
+            )
+            return FetchedSnapshot(
+                source_ref=ref,
+                fetch_mode="api",
+                status="success",
+                raw_payload={"discussion": discussion, "comments": comments},
+            )
         return FetchedSnapshot(
             source_ref=ref,
             fetch_mode="unsupported",
             status="unsupported",
-            error="GitHub detail fetch is not implemented in this slice",
+            error=f"GitHub detail fetch does not support {parsed.kind}",
         )
 
     def fetch_comments(self, ref: SourceRef, policy: CommentPolicy) -> CommentSnapshot:
+        parsed = _parse_source_ref(ref)
+        if parsed is None:
+            raise GitHubConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "GitHub source ref must include issue/discussion platform id or canonical URL",
+            )
+        if parsed.kind == "issue":
+            return CommentSnapshot(
+                source_ref=ref,
+                comments=self._get_issue_comments(parsed.repo, parsed.number, limit=policy.top_n),
+                partial=False,
+            )
+        if parsed.kind == "discussion":
+            _, comments = self._get_discussion(parsed.repo, parsed.number, limit=policy.top_n)
+            return CommentSnapshot(source_ref=ref, comments=comments, partial=False)
         return CommentSnapshot(source_ref=ref, comments=[], partial=True)
 
     def normalize(self, raw: Any) -> NormalizedSourceItem:
@@ -176,6 +238,72 @@ class GitHubConnector:
             message=f"GitHub search reachable; normalized {len(results)} result(s)",
         )
 
+    def _get_issue(self, repo: str, number: int) -> dict[str, Any]:
+        try:
+            response = self.client.get(f"{REST_REPOS_ENDPOINT}/{repo}/issues/{number}")
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response)
+        if not isinstance(payload, dict):
+            raise GitHubConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "GitHub issue detail payload is not JSON object",
+            )
+        return payload
+
+    def _get_issue_comments(self, repo: str, number: int, *, limit: int) -> list[dict[str, Any]]:
+        try:
+            response = self.client.get(
+                f"{REST_REPOS_ENDPOINT}/{repo}/issues/{number}/comments",
+                params={"per_page": str(limit)},
+            )
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response, allow_array=True)
+        if not isinstance(payload, list):
+            raise GitHubConnectorError(
+                ConnectorErrorCode.SCHEMA_CHANGED,
+                "GitHub issue comments payload is not JSON array",
+            )
+        return [item for item in payload if isinstance(item, dict)]
+
+    def _get_discussion(
+        self,
+        repo: str,
+        number: int,
+        *,
+        limit: int,
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        owner, name = repo.split("/", 1)
+        try:
+            response = self.client.post(
+                GRAPHQL_ENDPOINT,
+                json=build_discussion_detail_graphql_payload(
+                    owner=owner,
+                    name=name,
+                    number=number,
+                    comment_limit=limit,
+                ),
+            )
+        except httpx.TimeoutException as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
+        except httpx.HTTPError as exc:
+            raise GitHubConnectorError(ConnectorErrorCode.SERVER_ERROR, str(exc)) from exc
+        payload = _json_response_or_error(response)
+        errors = payload.get("errors")
+        if isinstance(errors, list) and errors:
+            raise GitHubConnectorError(
+                ConnectorErrorCode.SERVER_ERROR,
+                _graphql_error_message(errors),
+            )
+        discussion = _discussion_detail(payload)
+        comments = _discussion_comments(discussion)
+        return discussion, comments
+
 
 def build_discussion_search_graphql_payload(query_text: str, *, limit: int = 20) -> dict[str, Any]:
     return {
@@ -189,6 +317,31 @@ def build_discussion_search_graphql_payload(query_text: str, *, limit: int = 20)
         "variables": {
             "query": query_text,
             "first": limit,
+        },
+    }
+
+
+def build_discussion_detail_graphql_payload(
+    *,
+    owner: str,
+    name: str,
+    number: int,
+    comment_limit: int = DEFAULT_DETAIL_COMMENT_LIMIT,
+) -> dict[str, Any]:
+    return {
+        "query": (
+            "query($owner: String!, $name: String!, $number: Int!, $first: Int!) { "
+            "repository(owner: $owner, name: $name) { "
+            "discussion(number: $number) { id number title url bodyText createdAt updatedAt "
+            "author { login } repository { nameWithOwner } "
+            "comments(first: $first) { totalCount nodes { author { login } "
+            "authorAssociation bodyText createdAt updatedAt } } } } }"
+        ),
+        "variables": {
+            "owner": owner,
+            "name": name,
+            "number": number,
+            "first": comment_limit,
         },
     }
 
@@ -248,11 +401,16 @@ def normalize_discussions_payload(payload: dict[str, Any]) -> list[DiscoveryResu
     return results
 
 
-def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
+def _json_response_or_error(response: httpx.Response, *, allow_array: bool = False) -> Any:
     if response.status_code in {401, 403}:
         raise GitHubConnectorError(
             ConnectorErrorCode.AUTH_REQUIRED,
             f"GitHub API returned HTTP {response.status_code}",
+        )
+    if response.status_code == 404:
+        raise GitHubConnectorError(
+            ConnectorErrorCode.NOT_FOUND,
+            "GitHub API returned HTTP 404",
         )
     if response.status_code == 429:
         raise GitHubConnectorError(
@@ -265,6 +423,8 @@ def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
             f"GitHub API returned HTTP {response.status_code}",
         )
     payload = response.json()
+    if allow_array and isinstance(payload, list):
+        return payload
     if not isinstance(payload, dict):
         raise GitHubConnectorError(
             ConnectorErrorCode.SCHEMA_CHANGED,
@@ -364,6 +524,65 @@ def _discussion_nodes(payload: dict[str, Any]) -> list[Any]:
             if isinstance(nodes, list):
                 return nodes
     return []
+
+
+def _discussion_detail(payload: dict[str, Any]) -> dict[str, Any]:
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        raise GitHubConnectorError(ConnectorErrorCode.SCHEMA_CHANGED, "missing GraphQL data")
+    repository = data.get("repository")
+    if not isinstance(repository, dict):
+        raise GitHubConnectorError(ConnectorErrorCode.NOT_FOUND, "missing GitHub repository")
+    discussion = repository.get("discussion")
+    if not isinstance(discussion, dict):
+        raise GitHubConnectorError(ConnectorErrorCode.NOT_FOUND, "missing GitHub discussion")
+    return discussion
+
+
+def _discussion_comments(discussion: dict[str, Any]) -> list[dict[str, Any]]:
+    comments = discussion.get("comments")
+    if not isinstance(comments, dict):
+        return []
+    nodes = comments.get("nodes")
+    if not isinstance(nodes, list):
+        return []
+    return [item for item in nodes if isinstance(item, dict)]
+
+
+def _parse_source_ref(ref: SourceRef) -> ParsedGitHubRef | None:
+    platform_item_id = _string_or_none(ref.platform_item_id)
+    if platform_item_id:
+        parsed = _parse_platform_item_id(platform_item_id)
+        if parsed is not None:
+            return parsed
+    return _parse_github_url(ref.canonical_url)
+
+
+def _parse_platform_item_id(value: str) -> ParsedGitHubRef | None:
+    match = PLATFORM_ITEM_PATTERN.match(value)
+    if match is None:
+        return None
+    return ParsedGitHubRef(
+        kind=match.group("kind"),
+        repo=match.group("repo"),
+        number=int(match.group("number")),
+    )
+
+
+def _parse_github_url(value: str) -> ParsedGitHubRef | None:
+    match = GITHUB_URL_PATTERN.match(value)
+    if match is None:
+        return None
+    kind_by_path = {
+        "issues": "issue",
+        "pull": "pull",
+        "discussions": "discussion",
+    }
+    return ParsedGitHubRef(
+        kind=kind_by_path[match.group("kind")],
+        repo=match.group("repo"),
+        number=int(match.group("number")),
+    )
 
 
 def _repo_from_issue(item: dict[str, Any]) -> str | None:
