@@ -21,6 +21,8 @@ from job_intel.connectors.base import (
     SourceRef,
 )
 from job_intel.db.models import ConnectorErrorCode
+from job_intel.security.secrets import read_header_file as read_secret_header_file
+from job_intel.security.secrets import read_secret_text
 
 SOURCE_ID = "nowcoder"
 SEARCH_ENDPOINT = "https://gw-c.nowcoder.com/api/sparta/pc/search"
@@ -270,7 +272,7 @@ def load_nowcoder_auth_config(
 
     cookie_file = secrets_dir / NOWCODER_COOKIE_FILE
     if cookie_file.exists():
-        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        file_cookie = read_secret_text(cookie_file)
         return NowcoderAuthConfig(
             cookie=file_cookie if file_cookie else None,
             user_agent=user_agent,
@@ -439,16 +441,7 @@ def _error_code_from_payload(payload: dict[str, Any]) -> ConnectorErrorCode:
 
 
 def _read_header_file(path: Path) -> dict[str, str]:
-    headers: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        key, separator, value = stripped.partition(":")
-        if not separator:
-            continue
-        headers[key.strip().lower()] = value.strip()
-    return headers
+    return read_secret_header_file(path)
 
 
 def _canonical_request_headers(

@@ -229,7 +229,7 @@ def test_load_zhihu_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "zhihu.headers").write_text(
-        "User-Agent: Mozilla/5.0\n"
+        "\ufeffUser-Agent: Mozilla/5.0\n"
         "Cookie: z_c0=abc\n"
         "Referer: https://www.zhihu.com/search\n"
         "x-zse-96: 2.0_test\n",

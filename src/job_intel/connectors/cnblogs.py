@@ -22,6 +22,7 @@ from job_intel.connectors.base import (
     SourceRef,
 )
 from job_intel.db.models import ConnectorErrorCode
+from job_intel.security.secrets import read_secret_text
 
 SOURCE_ID = "cnblogs"
 CNBLOGS_OPENAPI_BASE = "https://api.cnblogs.com"
@@ -175,7 +176,7 @@ def load_cnblogs_auth_config(
         return CnblogsAuthConfig()
     token_file = secrets_dir / CNBLOGS_TOKEN_FILE
     if token_file.exists():
-        file_token = token_file.read_text(encoding="utf-8").strip()
+        file_token = read_secret_text(token_file)
         return CnblogsAuthConfig(token=file_token if file_token else None)
     return CnblogsAuthConfig()
 

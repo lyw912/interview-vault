@@ -141,6 +141,22 @@ def test_papers_with_code_connector_maps_server_error() -> None:
 
 
 @respx.mock
+def test_papers_with_code_connector_maps_redirect_to_unsupported() -> None:
+    respx.get(PAPERS_ENDPOINT).mock(
+        return_value=httpx.Response(
+            302,
+            headers={"location": "https://huggingface.co/papers/trending"},
+        )
+    )
+    connector = PapersWithCodeConnector(client=httpx.Client())
+
+    with pytest.raises(PapersWithCodeConnectorError) as exc_info:
+        connector.search(SearchQuery(source_id="papers_with_code", query_text="redirected"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.UNSUPPORTED
+
+
+@respx.mock
 def test_papers_with_code_connector_rejects_non_json_response() -> None:
     respx.get(PAPERS_ENDPOINT).mock(return_value=httpx.Response(200, text="<html></html>"))
     connector = PapersWithCodeConnector(client=httpx.Client())

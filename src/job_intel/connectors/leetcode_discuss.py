@@ -20,6 +20,8 @@ from job_intel.connectors.base import (
     SourceRef,
 )
 from job_intel.db.models import ConnectorErrorCode
+from job_intel.security.secrets import read_header_file as read_secret_header_file
+from job_intel.security.secrets import read_secret_text
 
 SOURCE_ID = "leetcode_discuss"
 BASE_URL = "https://leetcode.cn"
@@ -280,7 +282,7 @@ def load_leetcode_auth_config(
 
     cookie_file = secrets_dir / LEETCODE_COOKIE_FILE
     if cookie_file.exists():
-        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        file_cookie = read_secret_text(cookie_file)
         return LeetCodeAuthConfig(
             cookie=file_cookie if file_cookie else None,
             user_agent=user_agent,
@@ -445,6 +447,23 @@ def _graphql_error_message(errors: list[Any]) -> str:
 
 def _graphql_error_code(message: str) -> ConnectorErrorCode:
     lowered = message.lower()
+    if any(
+        keyword in lowered
+        for keyword in (
+            "blocked",
+            "captcha",
+            "verification",
+            "verify you are human",
+            "human verification",
+            "风控",
+            "验证码",
+            "滑块",
+            "真人",
+            "人机",
+            "安全验证",
+        )
+    ):
+        return ConnectorErrorCode.BLOCKED_OR_CAPTCHA
     if any(keyword in lowered for keyword in ("login", "sign in", "register", "登录", "注册")):
         return ConnectorErrorCode.AUTH_REQUIRED
     if "cannot query field" in lowered:
@@ -453,16 +472,7 @@ def _graphql_error_code(message: str) -> ConnectorErrorCode:
 
 
 def _read_header_file(path: Path) -> dict[str, str]:
-    headers: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        key, separator, value = stripped.partition(":")
-        if not separator:
-            continue
-        headers[key.strip().lower()] = value.strip()
-    return headers
+    return read_secret_header_file(path)
 
 
 def _canonical_request_headers(

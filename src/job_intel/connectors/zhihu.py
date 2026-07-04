@@ -21,6 +21,8 @@ from job_intel.connectors.base import (
     SourceRef,
 )
 from job_intel.db.models import ConnectorErrorCode
+from job_intel.security.secrets import read_header_file as read_secret_header_file
+from job_intel.security.secrets import read_secret_text
 
 SOURCE_ID = "zhihu"
 SEARCH_ENDPOINT = "https://www.zhihu.com/api/v4/search_v3"
@@ -213,7 +215,7 @@ def load_zhihu_auth_config(
 
     cookie_file = secrets_dir / ZHIHU_COOKIE_FILE
     if cookie_file.exists():
-        file_cookie = cookie_file.read_text(encoding="utf-8").strip()
+        file_cookie = read_secret_text(cookie_file)
         return ZhihuAuthConfig(
             cookie=file_cookie if file_cookie else None,
             user_agent=user_agent,
@@ -315,16 +317,7 @@ def _json_response_or_error(response: httpx.Response, *, context: str) -> dict[s
 
 
 def _read_header_file(path: Path) -> dict[str, str]:
-    headers: dict[str, str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        key, separator, value = stripped.partition(":")
-        if not separator:
-            continue
-        headers[key.strip().lower()] = value.strip()
-    return headers
+    return read_secret_header_file(path)
 
 
 def _canonical_request_headers(

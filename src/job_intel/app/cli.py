@@ -1,21 +1,28 @@
 import asyncio
 import json
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 
 import typer
 from sqlmodel import Session
 
 from job_intel import __version__
-from job_intel.config.settings import get_settings
+from job_intel.config.settings import Settings, get_settings
+from job_intel.connectors.arxiv import ArxivConnector
+from job_intel.connectors.base import ConnectorHealth, ConnectorStatus, SourceRef
 from job_intel.connectors.base import FetchedSnapshot as ConnectorFetchedSnapshot
-from job_intel.connectors.base import SourceRef
 from job_intel.connectors.cnblogs import build_cnblogs_connector_from_config
 from job_intel.connectors.github import (
     GitHubConnector,
     load_github_auth_config,
 )
+from job_intel.connectors.hn_algolia import HnAlgoliaConnector
 from job_intel.connectors.leetcode_discuss import build_leetcode_discuss_connector_from_config
 from job_intel.connectors.nowcoder import build_nowcoder_connector_from_config
+from job_intel.connectors.papers_with_code import PapersWithCodeConnector
+from job_intel.connectors.semantic_scholar import SemanticScholarConnector
 from job_intel.connectors.zhihu import build_zhihu_connector_from_config
 from job_intel.db.session import get_engine, init_db
 from job_intel.extraction.github_document import create_github_extracted_document
@@ -23,9 +30,21 @@ from job_intel.extraction.manual_import import ManualImportInput, import_manual_
 from job_intel.extraction.zhihu_batch_import import import_zhihu_search_json
 from job_intel.knowledge.github_items import create_github_knowledge_item
 from job_intel.knowledge.zhihu_outcomes import evaluate_zhihu_candidates
+from job_intel.runtime.source_health import health_policy_for, record_connector_health
 from job_intel.tools.browser_login_export import TARGETS, export_login_headers
+from job_intel.tools.header_import import (
+    HEADER_IMPORT_TARGETS,
+    import_headers_from_clipboard,
+    import_headers_from_text,
+)
 
 app = typer.Typer(no_args_is_help=True, help="Local job/interview intelligence tools.")
+
+
+class Healthcheckable(Protocol):
+    def healthcheck(self) -> ConnectorHealth: ...
+
+    def close(self) -> None: ...
 
 
 @app.callback()
@@ -214,71 +233,123 @@ def fetch_github_detail_command(
     )
 
 
+def _configured_healthcheck_factories(
+    settings: Settings,
+) -> dict[str, Callable[[], Healthcheckable]]:
+    def github_factory() -> GitHubConnector:
+        auth_config = load_github_auth_config(
+            secrets_dir=settings.secrets_dir,
+            env={"JOB_INTEL_GITHUB_TOKEN": settings.github_token or ""},
+        )
+        return GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
+
+    return {
+        "zhihu": lambda: build_zhihu_connector_from_config(secrets_dir=settings.secrets_dir),
+        "nowcoder": lambda: build_nowcoder_connector_from_config(secrets_dir=settings.secrets_dir),
+        "leetcode_discuss": lambda: build_leetcode_discuss_connector_from_config(
+            secrets_dir=settings.secrets_dir
+        ),
+        "github": github_factory,
+        "cnblogs": lambda: build_cnblogs_connector_from_config(
+            secrets_dir=settings.secrets_dir,
+            env={"JOB_INTEL_CNBLOGS_TOKEN": settings.cnblogs_token or ""},
+        ),
+        "arxiv": lambda: ArxivConnector(),
+        "semantic_scholar": lambda: SemanticScholarConnector(),
+        "papers_with_code": lambda: PapersWithCodeConnector(),
+        "hn_algolia": lambda: HnAlgoliaConnector(),
+    }
+
+
+def _run_healthcheck(factory: Callable[[], Healthcheckable]) -> ConnectorHealth:
+    connector = factory()
+    try:
+        return connector.healthcheck()
+    finally:
+        connector.close()
+
+
+def _echo_health(health: ConnectorHealth, *, include_action: bool = False) -> None:
+    if not include_action:
+        typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+        return
+    policy = health_policy_for(health)
+    typer.echo(
+        f"{health.source_id}: {health.status} - {health.message} "
+        f"| action={policy.action}"
+    )
+
+
 @app.command("healthcheck-zhihu")
 def healthcheck_zhihu() -> None:
     """Check Zhihu connector readiness using repo-external cookie/header config."""
     settings = get_settings()
-    connector = build_zhihu_connector_from_config(secrets_dir=settings.secrets_dir)
-    try:
-        health = connector.healthcheck()
-    finally:
-        connector.close()
-    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+    health = _run_healthcheck(_configured_healthcheck_factories(settings)["zhihu"])
+    _echo_health(health)
 
 
 @app.command("healthcheck-nowcoder")
 def healthcheck_nowcoder() -> None:
     """Check Nowcoder connector readiness using repo-external cookie/header config."""
     settings = get_settings()
-    connector = build_nowcoder_connector_from_config(secrets_dir=settings.secrets_dir)
-    try:
-        health = connector.healthcheck()
-    finally:
-        connector.close()
-    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+    health = _run_healthcheck(_configured_healthcheck_factories(settings)["nowcoder"])
+    _echo_health(health)
 
 
 @app.command("healthcheck-leetcode-discuss")
 def healthcheck_leetcode_discuss() -> None:
     """Check LeetCode Discuss connector readiness using repo-external config."""
     settings = get_settings()
-    connector = build_leetcode_discuss_connector_from_config(secrets_dir=settings.secrets_dir)
-    try:
-        health = connector.healthcheck()
-    finally:
-        connector.close()
-    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+    health = _run_healthcheck(_configured_healthcheck_factories(settings)["leetcode_discuss"])
+    _echo_health(health)
 
 
 @app.command("healthcheck-github")
 def healthcheck_github() -> None:
     """Check GitHub connector readiness using repo-external token config."""
     settings = get_settings()
-    auth_config = load_github_auth_config(
-        secrets_dir=settings.secrets_dir,
-        env={"JOB_INTEL_GITHUB_TOKEN": settings.github_token or ""},
-    )
-    connector = GitHubConnector(token=auth_config.token, user_agent=auth_config.user_agent)
-    try:
-        health = connector.healthcheck()
-    finally:
-        connector.close()
-    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+    health = _run_healthcheck(_configured_healthcheck_factories(settings)["github"])
+    _echo_health(health)
 
 
 @app.command("healthcheck-cnblogs")
 def healthcheck_cnblogs() -> None:
     """Check Cnblogs connector readiness using repo-external token config if available."""
     settings = get_settings()
-    connector = build_cnblogs_connector_from_config(
-        secrets_dir=settings.secrets_dir,
-        env={"JOB_INTEL_CNBLOGS_TOKEN": settings.cnblogs_token or ""},
-    )
-    try:
-        health = connector.healthcheck()
-    finally:
-        connector.close()
-    typer.echo(f"{health.source_id}: {health.status} - {health.message}")
+    health = _run_healthcheck(_configured_healthcheck_factories(settings)["cnblogs"])
+    _echo_health(health)
+
+
+@app.command("healthcheck-all")
+def healthcheck_all(
+    persist: bool = typer.Option(
+        True,
+        "--persist/--no-persist",
+        help="Persist summarized source health into SQLite.",
+    ),
+) -> None:
+    """Check all implemented connectors and optionally persist source health."""
+    settings = get_settings()
+    health_results: list[ConnectorHealth] = []
+    for source_id, factory in _configured_healthcheck_factories(settings).items():
+        try:
+            health = _run_healthcheck(factory)
+        except Exception as exc:  # noqa: BLE001 - healthcheck-all must isolate source failures
+            health = ConnectorHealth(
+                source_id=source_id,
+                status=ConnectorStatus.UNAVAILABLE,
+                checked_at=datetime.now(UTC),
+                message=f"healthcheck crashed: {type(exc).__name__}",
+            )
+        health_results.append(health)
+        _echo_health(health, include_action=True)
+    if not persist:
+        return
+    engine = get_engine(settings)
+    init_db(engine)
+    with Session(engine) as session:
+        for health in health_results:
+            record_connector_health(session, health)
 
 
 @app.command("browser-login-export")
@@ -295,6 +366,44 @@ def browser_login_export_command(
         export_login_headers(target_name=platform, secrets_dir=settings.secrets_dir)
     )
     typer.echo(f"exported: {output_path}")
+
+
+@app.command("import-headers-from-clipboard")
+def import_headers_from_clipboard_command(
+    platform: str = typer.Argument(
+        ...,
+        help=f"One of: {', '.join(sorted(HEADER_IMPORT_TARGETS))}",
+    ),
+    input_path: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--input-path",
+        help="Read copied DevTools headers from a text file instead of the system clipboard.",
+    ),
+) -> None:
+    """Import copied DevTools request headers into .secrets without printing credentials."""
+    if platform not in HEADER_IMPORT_TARGETS:
+        raise typer.BadParameter(
+            f"platform must be one of: {', '.join(sorted(HEADER_IMPORT_TARGETS))}"
+        )
+    settings = get_settings()
+    if settings.secrets_dir is None:
+        raise typer.BadParameter("JOB_INTEL_SECRETS_DIR must be configured")
+    try:
+        if input_path is not None:
+            raw = input_path.read_text(encoding="utf-8")
+            output_path = import_headers_from_text(
+                platform_name=platform,
+                secrets_dir=settings.secrets_dir,
+                raw=raw,
+            )
+        else:
+            output_path = import_headers_from_clipboard(
+                platform_name=platform,
+                secrets_dir=settings.secrets_dir,
+            )
+    except (RuntimeError, ValueError) as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(f"imported: {platform} headers -> {output_path}")
 
 
 @app.command("evaluate-zhihu-candidates")

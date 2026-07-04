@@ -176,6 +176,17 @@ def _search_params(query_text: str, *, limit: int, page: int = 1) -> dict[str, s
 
 
 def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
+    if response.status_code in {301, 302, 307, 308}:
+        location = response.headers.get("location", "")
+        if "huggingface.co/papers" in location:
+            raise PapersWithCodeConnectorError(
+                ConnectorErrorCode.UNSUPPORTED,
+                "Papers with Code API redirects to Hugging Face Papers",
+            )
+        raise PapersWithCodeConnectorError(
+            ConnectorErrorCode.UNSUPPORTED,
+            f"Papers with Code API returned redirect HTTP {response.status_code}",
+        )
     if response.status_code in {401, 403}:
         raise PapersWithCodeConnectorError(
             ConnectorErrorCode.AUTH_REQUIRED,

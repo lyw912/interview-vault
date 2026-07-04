@@ -112,6 +112,14 @@ x-zse-96: ...
 
 推荐从浏览器 DevTools 的 Network 面板中选择一次真实搜索/详情 API 请求，复制必要请求头到 `zhihu.headers`。保留 `Cookie`、`User-Agent`、`Referer`、`Origin`、`x-*` 等该请求实际携带的认证/校验头；不要放账号密码或 Playwright storage state。
 
+推荐使用剪贴板导入，避免把 cookie 粘贴到聊天或命令行历史：
+
+```powershell
+uv run job-intel import-headers-from-clipboard zhihu
+```
+
+该命令从系统剪贴板读取 DevTools 复制出的 request headers，只写入 `.secrets\zhihu.headers` 和脱敏的 `.secrets\zhihu.request.json`。
+
 也可以用环境变量临时提供：
 
 ```powershell
@@ -149,13 +157,21 @@ x-requested-with: XMLHttpRequest
 
 推荐从浏览器 DevTools 的 Network 面板中选择一次真实搜索/帖子详情请求，复制必要请求头到 `nowcoder.headers`。保留该请求实际携带的 `Cookie`、`User-Agent`、`Referer`、`Origin`、`x-*` 等头；不要放账号密码或浏览器 profile。
 
+推荐使用剪贴板导入：
+
+```powershell
+uv run job-intel import-headers-from-clipboard nowcoder
+```
+
+该命令只写入 `.secrets\nowcoder.headers` 和脱敏的 `.secrets\nowcoder.request.json`，不会打印 cookie。
+
 当前 live healthcheck 使用牛客 PC 搜索接口：
 
 ```text
 POST https://gw-c.nowcoder.com/api/sparta/pc/search
 ```
 
-推荐使用 CLI 辅助导出：
+如果需要登录修复，也可以使用 CLI 辅助导出：
 
 ```powershell
 uv run job-intel browser-login-export nowcoder
@@ -200,6 +216,14 @@ x-csrftoken: ...
 
 推荐从浏览器 DevTools 的 Network 面板中选择一次 LeetCode China GraphQL discuss 请求，复制必要请求头到 `leetcode.headers`。通常 cookie 之外还需要 CSRF 相关头；以浏览器真实请求为准。
 
+推荐优先使用常用浏览器登录后复制请求头，再导入：
+
+```powershell
+uv run job-intel import-headers-from-clipboard leetcode
+```
+
+该命令要求 request headers 中包含 `LEETCODE_SESSION`，并会从 `x-csrftoken` 或 `csrftoken` cookie 中写入 CSRF 头。它只写 `.secrets\leetcode.headers` 和脱敏的 `.secrets\leetcode.request.json`。
+
 当前 live healthcheck 使用 LeetCode China 讨论区 GraphQL：
 
 ```text
@@ -207,13 +231,15 @@ POST https://leetcode.cn/graphql/
 operationName: discussPostItems
 ```
 
-推荐使用 CLI 辅助导出：
+如果常用浏览器导入不可用，也可以使用 CLI 辅助导出：
 
 ```powershell
 uv run job-intel browser-login-export leetcode
 ```
 
 该命令会打开 LeetCode China 登录页，等待 `globalData.userStatus.isSignedIn = true` 后，再跳转讨论区并捕获 `/graphql/` 请求头。`gr_user_id` 等分析 cookie 不代表已登录；如果超时未确认登录，命令不会导出 headers。
+
+如果遇到滑块、验证码或“真人验证”，不要反复自动重试。停止当前流程，稍后用常用浏览器完成登录，再使用 `import-headers-from-clipboard` 导入真实请求头。项目不会绕过验证码或访问控制。
 
 也可以用环境变量临时提供：
 
@@ -227,6 +253,34 @@ uv run job-intel healthcheck-leetcode-discuss
 优先级：`JOB_INTEL_LEETCODE_COOKIE` > `leetcode.headers` > `leetcode.cookie`。
 
 不要提交这些文件。
+
+### 全平台健康检查与风控处理
+
+单个平台可以继续使用：
+
+```powershell
+uv run job-intel healthcheck-zhihu
+uv run job-intel healthcheck-nowcoder
+uv run job-intel healthcheck-leetcode-discuss
+uv run job-intel healthcheck-github
+```
+
+需要统一检查并写入 SQLite `source_health` 时使用：
+
+```powershell
+uv run job-intel healthcheck-all
+```
+
+该命令会对已实现 connector 执行显式 live healthcheck，并把状态归类为：
+
+- `healthy`: 当前可用。
+- `auth_required`: cookie/header/token 需要人工刷新。
+- `rate_limited`: 已触发限流，记录 `next_allowed_at` 后退避。
+- `blocked`: 触发 captcha、滑块、真人验证或风控，停止自动重试并进入人工处理。
+- `disabled`: 当前 source/endpoint 不再支持自动采集，需要替代 source 或人工决策。
+- `degraded`: 网络、schema、parse 等需要诊断或 connector review。
+
+显式 healthcheck 不会绕过验证码或访问控制。自动调度/worker 后续应读取 `source_health`，避免在 `blocked`、`auth_required` 或 `rate_limited` 窗口内继续请求同一 source。
 
 ### GitHub Token 配置
 

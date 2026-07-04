@@ -119,6 +119,13 @@ P0 必须具备以下控制对象：
 - `blocked_or_captcha` 不自动绕过，进入人工处理或禁用。
 - source health 影响调度，不影响历史知识项质量。
 
+当前实现补充：
+
+- `job-intel healthcheck-all` 会把 connector health 写入 `source_health`。
+- `job-intel import-headers-from-clipboard <platform>` 用于人工刷新 cookie/header source 的 `.secrets/*.headers`，并生成脱敏 request 元数据。
+- captcha、滑块、真人验证或风控提示必须归类为 `blocked_or_captcha`；不得自动破解或循环重试。
+- 具体决策见 `docs/decisions/ADR-007-connector-health-and-manual-session-repair.md`。
+
 ## DB 与文件归档一致性
 
 原则：

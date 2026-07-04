@@ -235,7 +235,7 @@ def test_load_nowcoder_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "nowcoder.headers").write_text(
-        "User-Agent: Mozilla/5.0\n"
+        "\ufeffUser-Agent: Mozilla/5.0\n"
         "Cookie: NOWCODERUID=abc\n"
         "Referer: https://www.nowcoder.com/search\n"
         "x-requested-with: XMLHttpRequest\n",

@@ -20,6 +20,7 @@ from job_intel.connectors.base import (
     SourceRef,
 )
 from job_intel.db.models import ConnectorErrorCode
+from job_intel.security.secrets import read_secret_text
 
 SOURCE_ID = "github"
 REST_SEARCH_ISSUES_ENDPOINT = "https://api.github.com/search/issues"
@@ -359,7 +360,7 @@ def load_github_auth_config(
         return GitHubAuthConfig()
     token_file = secrets_dir / GITHUB_TOKEN_FILE
     if token_file.exists():
-        file_token = token_file.read_text(encoding="utf-8").strip()
+        file_token = read_secret_text(token_file)
         return GitHubAuthConfig(token=file_token if file_token else None)
     return GitHubAuthConfig()
 

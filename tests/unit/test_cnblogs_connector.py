@@ -56,7 +56,7 @@ def test_load_cnblogs_auth_config_prefers_env_token(tmp_path) -> None:
 def test_load_cnblogs_auth_config_reads_token_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
-    (secrets_dir / "cnblogs.token").write_text("file-token", encoding="utf-8")
+    (secrets_dir / "cnblogs.token").write_text("\ufefffile-token", encoding="utf-8")
 
     config = load_cnblogs_auth_config(secrets_dir=secrets_dir, env={})
 

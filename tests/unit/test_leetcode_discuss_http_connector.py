@@ -173,16 +173,19 @@ def test_leetcode_discuss_connector_maps_non_object_payload_to_schema_changed() 
 
 
 @respx.mock
-def test_leetcode_discuss_connector_maps_graphql_errors_to_server_error() -> None:
+def test_leetcode_discuss_connector_maps_blocked_graphql_error_to_captcha() -> None:
     respx.post(GRAPHQL_ENDPOINT).mock(
-        return_value=httpx.Response(200, json={"errors": [{"message": "blocked"}]})
+        return_value=httpx.Response(
+            200,
+            json={"errors": [{"message": "human verification blocked"}]},
+        )
     )
     connector = LeetCodeDiscussConnector(client=httpx.Client())
 
     with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
         connector.search(SearchQuery(source_id="leetcode_discuss", query_text="blocked"))
 
-    assert exc_info.value.error_code == ConnectorErrorCode.SERVER_ERROR
+    assert exc_info.value.error_code == ConnectorErrorCode.BLOCKED_OR_CAPTCHA
 
 
 @respx.mock
@@ -232,7 +235,7 @@ def test_load_leetcode_auth_config_reads_header_file(tmp_path) -> None:
     secrets_dir = tmp_path / "secrets"
     secrets_dir.mkdir()
     (secrets_dir / "leetcode.headers").write_text(
-        "User-Agent: Mozilla/5.0\n"
+        "\ufeffUser-Agent: Mozilla/5.0\n"
         "Cookie: LEETCODE_SESSION=abc; csrftoken=csrf-token\n"
         "Referer: https://leetcode.cn/discuss/interview-experience\n"
         "x-csrftoken: csrf-token\n",

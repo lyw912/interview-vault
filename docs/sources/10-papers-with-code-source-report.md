@@ -33,8 +33,10 @@
 - Known blockers:
   - The old API documentation endpoint is not currently a reliable API docs page.
   - Papers with Code data may have migrated or changed ownership/hosting behavior.
+  - 2026-07-04 live check: `https://paperswithcode.com/api/v1/papers/` returns HTTP 302 to `https://huggingface.co/papers/trending`, which serves HTML rather than the historical Papers with Code JSON API.
   - Repository links must be verified before treating them as `code_repository` evidence.
   - API shape and availability must be monitored as `schema_changed`, `not_found`, or `server_error`; do not silently fall back to scraping or Hugging Face Trending Papers.
+  - Current implementation maps this redirect to `unsupported` so scheduling can disable the source until a Hugging Face Papers replacement source is designed.
 
 ## Reuse
 
