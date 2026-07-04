@@ -23,8 +23,10 @@ from job_intel.connectors.base import (
 from job_intel.db.models import ConnectorErrorCode
 
 SOURCE_ID = "nowcoder"
-SEARCH_ENDPOINT = "https://www.nowcoder.com/search"
+SEARCH_ENDPOINT = "https://gw-c.nowcoder.com/api/sparta/pc/search"
+SEARCH_PAGE_URL = "https://www.nowcoder.com/search/all"
 DISCUSS_DETAIL_BASE_URL = "https://www.nowcoder.com/discuss"
+FEED_DETAIL_BASE_URL = "https://www.nowcoder.com/feed/main/detail"
 DEFAULT_HEALTHCHECK_QUERY = "后端 面经"
 NOWCODER_COOKIE_ENV = "JOB_INTEL_NOWCODER_COOKIE"
 NOWCODER_USER_AGENT_ENV = "JOB_INTEL_NOWCODER_USER_AGENT"
@@ -33,6 +35,9 @@ NOWCODER_HEADERS_FILE = "nowcoder.headers"
 PLATFORM_ITEM_PATTERN = re.compile(r"^discuss:(?P<id>\d+)$")
 NOWCODER_DISCUSS_URL_PATTERN = re.compile(
     r"^https://www\.nowcoder\.com/discuss/(?P<id>\d+)(?:\D.*)?$"
+)
+NOWCODER_FEED_URL_PATTERN = re.compile(
+    r"^https://www\.nowcoder\.com/feed/main/detail/(?P<uuid>[0-9a-fA-F]+)(?:\D.*)?$"
 )
 
 
@@ -82,14 +87,11 @@ class NowcoderConnector:
             self.client.close()
 
     def search(self, query: SearchQuery) -> list[DiscoveryResult]:
-        params = {
-            "query": query.query_text,
-            "type": "post",
-            "page": "1",
-            "size": str(query.limit),
-        }
         try:
-            response = self.client.get(SEARCH_ENDPOINT, params=params)
+            response = self.client.post(
+                SEARCH_ENDPOINT,
+                json=build_search_payload(query.query_text),
+            )
         except httpx.TimeoutException as exc:
             raise NowcoderConnectorError(ConnectorErrorCode.NETWORK_TIMEOUT, str(exc)) from exc
         except httpx.HTTPError as exc:
@@ -131,7 +133,7 @@ class NowcoderConnector:
             )
         error_message = _extract_error_message(payload)
         if error_message:
-            raise NowcoderConnectorError(ConnectorErrorCode.BLOCKED_OR_CAPTCHA, error_message)
+            raise NowcoderConnectorError(_error_code_from_payload(payload), error_message)
         return normalize_discuss_search_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
@@ -221,11 +223,21 @@ class NowcoderConnector:
 def build_search_url(query_text: str, *, limit: int = 20, page: int = 1) -> str:
     params = {
         "query": query_text,
-        "type": "post",
+        "type": "all",
         "page": str(page),
-        "size": str(limit),
+        "searchType": "undefined",
     }
-    return f"{SEARCH_ENDPOINT}?{urlencode(params)}"
+    return f"{SEARCH_PAGE_URL}?{urlencode(params)}"
+
+
+def build_search_payload(query_text: str, *, page: int = 1) -> dict[str, Any]:
+    return {
+        "type": "all",
+        "query": query_text,
+        "page": page,
+        "order": "",
+        "tag": [{"id": 0}],
+    }
 
 
 def build_discuss_detail_url(item_id: str) -> str:
@@ -290,6 +302,7 @@ def normalize_discuss_search_payload(payload: dict[str, Any]) -> list[DiscoveryR
             continue
 
         item_id = _item_id(record)
+        platform_item_id = _platform_item_id(record, item_id)
         title = _title(record)
         canonical_url = _canonical_url(record, item_id)
         snippet = _snippet(record)
@@ -305,13 +318,13 @@ def normalize_discuss_search_payload(payload: dict[str, Any]) -> list[DiscoveryR
                 author=_author_name(record),
                 published_at=_published_at(record),
                 raw_payload={
-                    "platform_item_id": f"discuss:{item_id}",
-                    "item_type": "discuss",
+                    "platform_item_id": platform_item_id,
+                    "item_type": _item_type(record),
                     "company": _string_or_none(record.get("company")),
                     "role": _string_or_none(record.get("job") or record.get("role")),
                     "stage": _string_or_none(record.get("stage") or record.get("round")),
-                    "comment_count": _int_or_none(record.get("commentCount")),
-                    "view_count": _int_or_none(record.get("viewCount")),
+                    "comment_count": _comment_count(record),
+                    "view_count": _view_count(record),
                     "raw": record,
                 },
             )
@@ -326,9 +339,12 @@ def _detail_url_from_ref(ref: SourceRef) -> str | None:
         if match is not None:
             return build_discuss_detail_url(match.group("id"))
     match = NOWCODER_DISCUSS_URL_PATTERN.match(ref.canonical_url)
-    if match is None:
-        return None
-    return build_discuss_detail_url(match.group("id"))
+    if match is not None:
+        return build_discuss_detail_url(match.group("id"))
+    match = NOWCODER_FEED_URL_PATTERN.match(ref.canonical_url)
+    if match is not None:
+        return f"{FEED_DETAIL_BASE_URL}/{match.group('uuid')}"
+    return None
 
 
 def _html_response_or_error(response: httpx.Response) -> str:
@@ -402,13 +418,24 @@ def _extract_error_message(payload: dict[str, Any]) -> str | None:
             if message:
                 return str(message)
         if isinstance(value, str) and any(
-            keyword in value for keyword in ["验证码", "登录", "异常", "blocked", "captcha"]
+            keyword in value.lower()
+            for keyword in ["验证码", "登录", "异常", "blocked", "captcha", "login"]
         ):
             return value
     code = payload.get("code")
-    if str(code) in {"401", "403", "429"}:
+    if str(code) in {"401", "403", "429", "999"}:
         return str(payload.get("message") or payload.get("msg") or f"Nowcoder error {code}")
     return None
+
+
+def _error_code_from_payload(payload: dict[str, Any]) -> ConnectorErrorCode:
+    code = str(payload.get("code") or "")
+    message = str(payload.get("message") or payload.get("msg") or "").lower()
+    if code in {"401", "403", "999"} or "login" in message or "登录" in message:
+        return ConnectorErrorCode.AUTH_REQUIRED
+    if code == "429":
+        return ConnectorErrorCode.RATE_LIMITED
+    return ConnectorErrorCode.BLOCKED_OR_CAPTCHA
 
 
 def _read_header_file(path: Path) -> dict[str, str]:
@@ -446,10 +473,30 @@ def _item_id(record: dict[str, Any]) -> str | None:
         raw_id = record.get(key)
         if raw_id is not None:
             return str(raw_id)
+    nested = _nested_content(record)
+    if nested is not None:
+        item_type, content = nested
+        if item_type == "feed":
+            raw_uuid = content.get("uuid")
+            if raw_uuid is not None:
+                return str(raw_uuid)
+        for key in ("id", "entityId"):
+            raw_id = content.get(key)
+            if raw_id is not None:
+                return str(raw_id)
+    data = record.get("data")
+    if isinstance(data, dict):
+        raw_id = data.get("contentId")
+        if raw_id is not None:
+            return str(raw_id)
     return None
 
 
 def _title(record: dict[str, Any]) -> str | None:
+    nested = _nested_content(record)
+    if nested is not None:
+        _, content = nested
+        return _string_or_none(content.get("title") or content.get("subject"))
     return _string_or_none(record.get("title") or record.get("subject"))
 
 
@@ -459,20 +506,43 @@ def _canonical_url(record: dict[str, Any], item_id: str | None) -> str | None:
         if raw_url.startswith("http://") or raw_url.startswith("https://"):
             return raw_url
         return f"https://www.nowcoder.com{raw_url}"
+    nested = _nested_content(record)
+    if nested is not None and item_id:
+        item_type, _ = nested
+        if item_type == "feed":
+            return f"{FEED_DETAIL_BASE_URL}/{item_id}"
+        return f"https://www.nowcoder.com/discuss/{item_id}"
     if item_id:
         return f"https://www.nowcoder.com/discuss/{item_id}"
     return None
 
 
 def _snippet(record: dict[str, Any]) -> str:
+    nested = _nested_content(record)
+    if nested is not None:
+        _, content = nested
+        for key in ("summary", "excerpt", "contentPreview", "content", "description"):
+            value = _string_or_none(content.get(key))
+            if value:
+                return _clean_html(value)
+        new_content = content.get("newContent")
+        if isinstance(new_content, dict):
+            text = _rich_text_parts(new_content.get("data"))
+            if text:
+                return text
     for key in ("summary", "excerpt", "contentPreview", "content", "description"):
         value = _string_or_none(record.get(key))
         if value:
-            return value
+            return _clean_html(value)
     return ""
 
 
 def _author_name(record: dict[str, Any]) -> str | None:
+    data = record.get("data")
+    if isinstance(data, dict):
+        user_brief = data.get("userBrief")
+        if isinstance(user_brief, dict):
+            return _string_or_none(user_brief.get("nickname") or user_brief.get("name"))
     author = record.get("author")
     if isinstance(author, dict):
         return _string_or_none(author.get("name") or author.get("nickname"))
@@ -480,7 +550,15 @@ def _author_name(record: dict[str, Any]) -> str | None:
 
 
 def _published_at(record: dict[str, Any]) -> datetime | None:
-    raw_time = record.get("publishTime") or record.get("createdAt") or record.get("createTime")
+    nested = _nested_content(record)
+    raw_time = None
+    if nested is not None:
+        _, content = nested
+        raw_time = content.get("publishTime") or content.get("createdAt") or content.get(
+            "createTime"
+        )
+    if raw_time is None:
+        raw_time = record.get("publishTime") or record.get("createdAt") or record.get("createTime")
     if raw_time is None:
         return None
     try:
@@ -501,6 +579,73 @@ def _is_noise_record(record: dict[str, Any]) -> bool:
         return True
     text = f"{_title(record) or ''} {_snippet(record)}"
     return any(keyword in text for keyword in ["训练营", "扫码", "限时优惠", "付费社群"])
+
+
+def _nested_content(record: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    data = record.get("data")
+    if not isinstance(data, dict):
+        return None
+    content_data = data.get("contentData")
+    if isinstance(content_data, dict):
+        return ("discuss", content_data)
+    moment_data = data.get("momentData")
+    if isinstance(moment_data, dict):
+        return ("feed", moment_data)
+    return None
+
+
+def _platform_item_id(record: dict[str, Any], item_id: str | None) -> str | None:
+    if item_id is None:
+        return None
+    item_type = _item_type(record)
+    if item_type == "feed":
+        return f"feed:{item_id}"
+    return f"discuss:{item_id}"
+
+
+def _item_type(record: dict[str, Any]) -> str:
+    nested = _nested_content(record)
+    if nested is not None:
+        item_type, _ = nested
+        return item_type
+    return "discuss"
+
+
+def _comment_count(record: dict[str, Any]) -> int | None:
+    data = record.get("data")
+    if isinstance(data, dict):
+        frequency_data = data.get("frequencyData")
+        if isinstance(frequency_data, dict):
+            return _int_or_none(
+                frequency_data.get("totalCommentCnt") or frequency_data.get("commentCnt")
+            )
+    return _int_or_none(record.get("commentCount"))
+
+
+def _view_count(record: dict[str, Any]) -> int | None:
+    data = record.get("data")
+    if isinstance(data, dict):
+        frequency_data = data.get("frequencyData")
+        if isinstance(frequency_data, dict):
+            return _int_or_none(frequency_data.get("viewCnt"))
+    return _int_or_none(record.get("viewCount"))
+
+
+def _rich_text_parts(value: object) -> str:
+    if not isinstance(value, list):
+        return ""
+    parts: list[str] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        text = _string_or_none(item.get("text"))
+        if text:
+            parts.append(text)
+    return _clean_html(" ".join(parts))
+
+
+def _clean_html(value: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", value)).strip()
 
 
 def _string_or_none(value: object) -> str | None:

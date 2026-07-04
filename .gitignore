@@ -58,6 +58,7 @@ calibration/decisions/*.yaml
 !calibration/decisions/.gitkeep
 
 # Playwright
+.playwright-mcp/
 playwright-report/
 test-results/
 

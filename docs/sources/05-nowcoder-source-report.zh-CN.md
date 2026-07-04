@@ -32,6 +32,7 @@
   - Public pages expose interview-experience lists and discussion detail URLs.
   - No stable official public API for scraping public 面经 content was found.
   - Official Nowcoder API material is oriented toward enterprise recruiting/assessment integrations, not public discussion content ingestion.
+  - Current observed PC search request for live healthcheck is `POST https://gw-c.nowcoder.com/api/sparta/pc/search` with JSON body fields `type`, `query`, `page`, `order`, and `tag`; treat this as an unstable private web endpoint and keep fixture replay as the contract.
 - Detail fetch:
   - Detail pages are required for full interview questions and round structure.
   - Search/list results should be treated as discovery candidates only.
@@ -133,6 +134,7 @@
   - Without cookie/header config, reports `degraded` and does not attempt live search.
   - With config, performs a low-limit platform search for connector readiness.
   - Maps auth, rate limit, captcha/block, timeout, server, and schema failures into explicit connector health messages.
+  - Browser login export for Nowcoder confirms login through `profile/user-info-v2` before capturing `/api/sparta/pc/search`, because visitor cookies can exist before the user is actually authenticated.
 - Boundary:
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.

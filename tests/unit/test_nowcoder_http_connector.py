@@ -8,8 +8,10 @@ from job_intel.connectors.base import ConnectorStatus, SearchQuery, SourceRef
 from job_intel.connectors.nowcoder import (
     NOWCODER_COOKIE_ENV,
     SEARCH_ENDPOINT,
+    SEARCH_PAGE_URL,
     NowcoderConnector,
     NowcoderConnectorError,
+    build_search_payload,
     build_search_url,
     load_nowcoder_auth_config,
 )
@@ -22,24 +24,38 @@ NOWCODER_DETAIL_FIXTURE = "tests/fixtures/html/nowcoder_detail_sample.html"
 def test_build_nowcoder_search_url_contains_parameters() -> None:
     url = build_search_url("后端 面经", limit=5, page=2)
 
-    assert url.startswith(SEARCH_ENDPOINT)
+    assert url.startswith(SEARCH_PAGE_URL)
     assert "query=%E5%90%8E%E7%AB%AF+" in url
-    assert "type=post" in url
-    assert "size=5" in url
+    assert "type=all" in url
     assert "page=2" in url
+
+
+def test_build_nowcoder_search_payload_contains_current_contract() -> None:
+    payload = build_search_payload("后端 面经", page=3)
+
+    assert payload == {
+        "type": "all",
+        "query": "后端 面经",
+        "page": 3,
+        "order": "",
+        "tag": [{"id": 0}],
+    }
 
 
 @respx.mock
 def test_nowcoder_connector_search_normalizes_http_response() -> None:
     with open(NOWCODER_FIXTURE, encoding="utf-8") as handle:
         payload = json.load(handle)
-    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=payload))
+    route = respx.post(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=payload))
     connector = NowcoderConnector(client=httpx.Client())
 
     results = connector.search(SearchQuery(source_id="nowcoder", query_text="后端 面经", limit=2))
 
     assert len(results) == 2
     assert results[0].title == "字节后端一面二面面经"
+    request_payload = json.loads(route.calls.last.request.content)
+    assert request_payload["query"] == "后端 面经"
+    assert request_payload["type"] == "all"
 
 
 @respx.mock
@@ -141,7 +157,7 @@ def test_nowcoder_connector_rejects_unparseable_detail_ref() -> None:
 
 @respx.mock
 def test_nowcoder_connector_maps_http_429_to_rate_limited() -> None:
-    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(429))
+    respx.post(SEARCH_ENDPOINT).mock(return_value=httpx.Response(429))
     connector = NowcoderConnector(client=httpx.Client())
 
     with pytest.raises(NowcoderConnectorError) as exc_info:
@@ -152,7 +168,7 @@ def test_nowcoder_connector_maps_http_429_to_rate_limited() -> None:
 
 @respx.mock
 def test_nowcoder_connector_maps_non_object_payload_to_schema_changed() -> None:
-    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=[]))
+    respx.post(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=[]))
     connector = NowcoderConnector(client=httpx.Client())
 
     with pytest.raises(NowcoderConnectorError) as exc_info:
@@ -163,7 +179,7 @@ def test_nowcoder_connector_maps_non_object_payload_to_schema_changed() -> None:
 
 @respx.mock
 def test_nowcoder_connector_maps_non_json_response_to_schema_changed() -> None:
-    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, text="<html></html>"))
+    respx.post(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, text="<html></html>"))
     connector = NowcoderConnector(client=httpx.Client())
 
     with pytest.raises(NowcoderConnectorError) as exc_info:
@@ -174,7 +190,7 @@ def test_nowcoder_connector_maps_non_json_response_to_schema_changed() -> None:
 
 @respx.mock
 def test_nowcoder_connector_maps_captcha_message_to_blocked() -> None:
-    respx.get(SEARCH_ENDPOINT).mock(
+    respx.post(SEARCH_ENDPOINT).mock(
         return_value=httpx.Response(200, json={"message": "请完成验证码验证"})
     )
     connector = NowcoderConnector(client=httpx.Client())
@@ -183,6 +199,22 @@ def test_nowcoder_connector_maps_captcha_message_to_blocked() -> None:
         connector.search(SearchQuery(source_id="nowcoder", query_text="blocked"))
 
     assert exc_info.value.error_code == ConnectorErrorCode.BLOCKED_OR_CAPTCHA
+
+
+@respx.mock
+def test_nowcoder_connector_maps_need_login_to_auth_required() -> None:
+    respx.post(SEARCH_ENDPOINT).mock(
+        return_value=httpx.Response(
+            200,
+            json={"success": False, "code": 999, "msg": "need login", "data": None},
+        )
+    )
+    connector = NowcoderConnector(client=httpx.Client())
+
+    with pytest.raises(NowcoderConnectorError) as exc_info:
+        connector.search(SearchQuery(source_id="nowcoder", query_text="login required"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.AUTH_REQUIRED
 
 
 def test_load_nowcoder_auth_config_prefers_env_cookie(tmp_path) -> None:
@@ -237,7 +269,7 @@ def test_nowcoder_healthcheck_without_auth_is_degraded_without_network() -> None
 def test_nowcoder_healthcheck_with_auth_reports_ok() -> None:
     with open(NOWCODER_FIXTURE, encoding="utf-8") as handle:
         payload = json.load(handle)
-    respx.get(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=payload))
+    respx.post(SEARCH_ENDPOINT).mock(return_value=httpx.Response(200, json=payload))
     connector = NowcoderConnector(cookie="NOWCODERUID=abc")
 
     health = connector.healthcheck()
@@ -249,7 +281,7 @@ def test_nowcoder_healthcheck_with_auth_reports_ok() -> None:
 
 @respx.mock
 def test_nowcoder_healthcheck_maps_blocked_to_degraded() -> None:
-    respx.get(SEARCH_ENDPOINT).mock(
+    respx.post(SEARCH_ENDPOINT).mock(
         return_value=httpx.Response(200, json={"message": "请完成验证码验证"})
     )
     connector = NowcoderConnector(cookie="NOWCODERUID=abc")

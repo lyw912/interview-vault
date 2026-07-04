@@ -36,10 +36,10 @@ TARGETS = {
         url="https://www.nowcoder.com/login",
         output_file="nowcoder.headers",
         request_output_file="nowcoder.request.json",
-        referer="https://www.nowcoder.com/search?query=%E5%90%8E%E7%AB%AF%20%E9%9D%A2%E7%BB%8F&type=post",
+        referer="https://www.nowcoder.com/search/all?type=all&query=%E5%90%8E%E7%AB%AF%20%E9%9D%A2%E7%BB%8F&searchType=undefined",
         cookie_domains=(".nowcoder.com", "nowcoder.com"),
-        capture_url_part="/search",
-        after_login_url="https://www.nowcoder.com/search?query=%E5%90%8E%E7%AB%AF%20%E9%9D%A2%E7%BB%8F&type=post",
+        capture_url_part="/api/sparta/pc/search",
+        after_login_url="https://www.nowcoder.com/search/all?type=all&query=%E5%90%8E%E7%AB%AF%20%E9%9D%A2%E7%BB%8F&searchType=undefined",
     ),
     "leetcode": BrowserLoginTarget(
         name="leetcode",
@@ -108,7 +108,7 @@ async def export_login_headers(
         while time.monotonic() < deadline:
             cookies = await context.cookies()
             cookie_header = _cookie_header(cookies, target.cookie_domains)
-            if _has_login_cookie(target.name, cookies):
+            if await _login_confirmed(target.name, context, cookies):
                 break
             await asyncio.sleep(2)
         if target.after_login_url:
@@ -188,6 +188,31 @@ def _has_login_cookie(target_name: str, cookies: Sequence[Mapping[str, object]])
     expected = expected_by_target[target_name]
     names = {str(cookie.get("name") or "") for cookie in cookies}
     return bool(expected & names)
+
+
+async def _login_confirmed(
+    target_name: str,
+    context: object,
+    cookies: Sequence[Mapping[str, object]],
+) -> bool:
+    if target_name == "nowcoder":
+        return await _nowcoder_login_confirmed(context)
+    return _has_login_cookie(target_name, cookies)
+
+
+async def _nowcoder_login_confirmed(context: object) -> bool:
+    try:
+        response = await context.request.get(  # type: ignore[attr-defined]
+            f"https://www.nowcoder.com/profile/user-info-v2?_={int(time.time() * 1000)}"
+        )
+        if response.status != 200:
+            return False
+        payload = await response.json()
+    except Exception:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    return payload.get("code") == 0 and isinstance(payload.get("data"), dict)
 
 
 def _cookie_header(cookies: Sequence[Mapping[str, object]], domains: tuple[str, ...]) -> str:

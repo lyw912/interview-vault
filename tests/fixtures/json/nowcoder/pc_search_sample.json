@@ -1,0 +1,71 @@
+{
+  "success": true,
+  "code": 0,
+  "msg": "OK",
+  "data": {
+    "current": 1,
+    "size": 20,
+    "total": 2,
+    "totalPage": 1,
+    "records": [
+      {
+        "rc_type": 201,
+        "entityDataId": 2868564,
+        "data": {
+          "contentId": "2868564",
+          "contentType": 74,
+          "userBrief": {
+            "nickname": "收心24"
+          },
+          "momentData": {
+            "id": 2868564,
+            "uuid": "28578aae69a84038917e376a50ee84be",
+            "title": "长沙亚信科技后端开发实习面经",
+            "content": "1.自我介绍 2.介绍两个项目 3.RAG 的理解 4.Agent 工作流里面重复领取任务问题",
+            "createdAt": 1782541013000
+          },
+          "frequencyData": {
+            "totalCommentCnt": 9,
+            "viewCnt": 574
+          }
+        }
+      },
+      {
+        "rc_type": 207,
+        "entityDataId": 1645662,
+        "data": {
+          "contentId": "887371322840391680",
+          "contentType": 250,
+          "userBrief": {
+            "nickname": "喜欢溜溜球的西红柿"
+          },
+          "contentData": {
+            "id": "887371322840391680",
+            "title": "美团 暑期实习 后端开发 1面经",
+            "content": "项目拷打。线程池是什么？你用过 AI coding 吗？手撕重排链表。",
+            "createTime": 1779437810000
+          },
+          "frequencyData": {
+            "commentCnt": 1,
+            "totalCommentCnt": 2,
+            "viewCnt": 695
+          }
+        }
+      },
+      {
+        "rc_type": 201,
+        "entityDataId": 1,
+        "data": {
+          "userBrief": {
+            "nickname": "课程顾问"
+          },
+          "momentData": {
+            "uuid": "adadadadadadadadadadadadadadadad",
+            "title": "Java 八股速成训练营",
+            "content": "扫码入群领取资料，限时优惠。"
+          }
+        }
+      }
+    ]
+  }
+}

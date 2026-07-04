@@ -149,6 +149,20 @@ x-requested-with: XMLHttpRequest
 
 推荐从浏览器 DevTools 的 Network 面板中选择一次真实搜索/帖子详情请求，复制必要请求头到 `nowcoder.headers`。保留该请求实际携带的 `Cookie`、`User-Agent`、`Referer`、`Origin`、`x-*` 等头；不要放账号密码或浏览器 profile。
 
+当前 live healthcheck 使用牛客 PC 搜索接口：
+
+```text
+POST https://gw-c.nowcoder.com/api/sparta/pc/search
+```
+
+推荐使用 CLI 辅助导出：
+
+```powershell
+uv run job-intel browser-login-export nowcoder
+```
+
+该命令会打开牛客登录页，等待 `profile/user-info-v2` 确认真实登录后，再跳转到搜索页并捕获 `/api/sparta/pc/search` 请求头。不要把导出的 `.secrets\nowcoder.headers` 提交到仓库。
+
 也可以用环境变量临时提供：
 
 ```powershell
