@@ -23,10 +23,11 @@ LEETCODE_DETAIL_FIXTURE = "tests/fixtures/json/leetcode/detail_sample.json"
 def test_build_discuss_search_graphql_payload_contains_query_and_limit() -> None:
     payload = build_discuss_search_graphql_payload("backend interview", limit=5)
 
-    assert payload["operationName"] == "ugcArticleDiscussionArticles"
+    assert payload["operationName"] == "discussPostItems"
     assert payload["variables"]["query"] == "backend interview"
-    assert payload["variables"]["first"] == 5
-    assert "ugcArticleDiscussionArticles" in payload["query"]
+    assert payload["variables"]["isFeatured"] is False
+    assert payload["variables"]["pageNum"] == 0
+    assert "qaQuestionList" in payload["query"]
 
 
 def test_build_discuss_detail_graphql_payload_contains_topic_id() -> None:
@@ -182,6 +183,35 @@ def test_leetcode_discuss_connector_maps_graphql_errors_to_server_error() -> Non
         connector.search(SearchQuery(source_id="leetcode_discuss", query_text="blocked"))
 
     assert exc_info.value.error_code == ConnectorErrorCode.SERVER_ERROR
+
+
+@respx.mock
+def test_leetcode_discuss_connector_maps_login_error_to_auth_required() -> None:
+    respx.post(GRAPHQL_ENDPOINT).mock(
+        return_value=httpx.Response(200, json={"errors": [{"message": "please login"}]})
+    )
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
+        connector.search(SearchQuery(source_id="leetcode_discuss", query_text="login"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.AUTH_REQUIRED
+
+
+@respx.mock
+def test_leetcode_discuss_connector_maps_missing_field_error_to_schema_changed() -> None:
+    respx.post(GRAPHQL_ENDPOINT).mock(
+        return_value=httpx.Response(
+            200,
+            json={"errors": [{"message": "Cannot query field oldField on type Query."}]},
+        )
+    )
+    connector = LeetCodeDiscussConnector(client=httpx.Client())
+
+    with pytest.raises(LeetCodeDiscussConnectorError) as exc_info:
+        connector.search(SearchQuery(source_id="leetcode_discuss", query_text="schema"))
+
+    assert exc_info.value.error_code == ConnectorErrorCode.SCHEMA_CHANGED
 
 
 def test_load_leetcode_auth_config_prefers_env_cookie(tmp_path) -> None:

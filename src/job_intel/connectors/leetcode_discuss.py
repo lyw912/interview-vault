@@ -33,6 +33,9 @@ PLATFORM_ITEM_PATTERN = re.compile(r"^topic:(?P<id>[^:]+)$")
 DISCUSS_URL_PATTERN = re.compile(
     r"^https://leetcode\.(?:cn|com)/discuss/interview-experience/(?P<id>[^/]+)(?:/.*)?$"
 )
+DISCUSS_POST_URL_PATTERN = re.compile(
+    r"^https://leetcode\.(?:cn|com)/discuss/post/(?P<id>[^/]+)(?:/.*)?$"
+)
 
 
 @dataclass(frozen=True)
@@ -104,7 +107,7 @@ class LeetCodeDiscussConnector:
         errors = payload.get("errors")
         if isinstance(errors, list) and errors:
             message = _graphql_error_message(errors)
-            raise LeetCodeDiscussConnectorError(ConnectorErrorCode.SERVER_ERROR, message)
+            raise LeetCodeDiscussConnectorError(_graphql_error_code(message), message)
         return normalize_discuss_topics_payload(payload)
 
     def fetch_detail(self, ref: SourceRef) -> FetchedSnapshot:
@@ -132,9 +135,10 @@ class LeetCodeDiscussConnector:
         payload = _json_response_or_error(response)
         errors = payload.get("errors")
         if isinstance(errors, list) and errors:
+            message = _graphql_error_message(errors)
             raise LeetCodeDiscussConnectorError(
-                ConnectorErrorCode.SERVER_ERROR,
-                _graphql_error_message(errors),
+                _graphql_error_code(message),
+                message,
             )
         detail = _detail_article(payload)
         return FetchedSnapshot(
@@ -215,18 +219,24 @@ class LeetCodeDiscussConnector:
 
 def build_discuss_search_graphql_payload(query_text: str, *, limit: int = 20) -> dict[str, Any]:
     return {
-        "operationName": "ugcArticleDiscussionArticles",
+        "operationName": "discussPostItems",
         "variables": {
+            "isFeatured": False,
             "query": query_text,
-            "first": limit,
-            "orderBy": "newest",
-            "category": "interview-experience",
+            "tags": [],
+            "sortType": "HOTTEST",
+            "pageNum": 0,
         },
         "query": (
-            "query ugcArticleDiscussionArticles($query: String!, $first: Int!) { "
-            "ugcArticleDiscussionArticles(query: $query, first: $first) { "
-            "articles { uuid id title slug summary excerpt author { username } "
-            "createdAt tags numComments viewCount url } } }"
+            "query discussPostItems($subjectSlug: String, $isFeatured: Boolean!, "
+            "$query: String, $pageNum: Int, $tags: [String!], "
+            "$sortType: CircleSortTypeEnum) { "
+            "qaQuestionList(subjectSlug: $subjectSlug, isFeatured: $isFeatured, "
+            "query: $query, pageNum: $pageNum, filterTagSlugs: $tags, "
+            "sortType: $sortType) { totalNum pageSize nodes { topicId uuid slug title summary "
+            "hitCount numAnswers createdAt updatedAt identifier resourceType articleType "
+            "tags { name nameTranslated slug tagType } "
+            "contentAuthor { username userSlug realName } } } }"
         ),
     }
 
@@ -320,8 +330,10 @@ def normalize_discuss_topics_payload(payload: dict[str, Any]) -> list[DiscoveryR
                     "platform_item_id": f"topic:{item_id}",
                     "item_type": "topic",
                     "tags": _tags(topic),
-                    "comment_count": _int_or_none(topic.get("numComments")),
-                    "view_count": _int_or_none(topic.get("viewCount")),
+                    "comment_count": _int_or_none(
+                        topic.get("numComments") or topic.get("numAnswers")
+                    ),
+                    "view_count": _int_or_none(topic.get("viewCount") or topic.get("hitCount")),
                     "raw": topic,
                 },
             )
@@ -336,9 +348,12 @@ def _topic_id_from_ref(ref: SourceRef) -> str | None:
         if match is not None:
             return match.group("id")
     match = DISCUSS_URL_PATTERN.match(ref.canonical_url)
-    if match is None:
-        return None
-    return match.group("id")
+    if match is not None:
+        return match.group("id")
+    match = DISCUSS_POST_URL_PATTERN.match(ref.canonical_url)
+    if match is not None:
+        return match.group("id")
+    return None
 
 
 def _json_response_or_error(response: httpx.Response) -> dict[str, Any]:
@@ -403,6 +418,11 @@ def _extract_topics(payload: dict[str, Any]) -> list[Any]:
             articles = article_container.get("articles") or article_container.get("nodes")
             if isinstance(articles, list):
                 return articles
+        qa_question_list = data.get("qaQuestionList")
+        if isinstance(qa_question_list, dict):
+            nodes = qa_question_list.get("nodes")
+            if isinstance(nodes, list):
+                return nodes
         for key in ("articles", "topics", "nodes", "items"):
             value = data.get(key)
             if isinstance(value, list):
@@ -421,6 +441,15 @@ def _graphql_error_message(errors: list[Any]) -> str:
         if message:
             return str(message)
     return "LeetCode Discuss GraphQL error"
+
+
+def _graphql_error_code(message: str) -> ConnectorErrorCode:
+    lowered = message.lower()
+    if any(keyword in lowered for keyword in ("login", "sign in", "register", "登录", "注册")):
+        return ConnectorErrorCode.AUTH_REQUIRED
+    if "cannot query field" in lowered:
+        return ConnectorErrorCode.SCHEMA_CHANGED
+    return ConnectorErrorCode.SERVER_ERROR
 
 
 def _read_header_file(path: Path) -> dict[str, str]:
@@ -454,7 +483,7 @@ def _canonical_header_name(key: str) -> str:
 
 
 def _item_id(topic: dict[str, Any]) -> str | None:
-    for key in ("uuid", "id", "topicId", "articleId"):
+    for key in ("topicId", "uuid", "id", "articleId"):
         value = topic.get(key)
         if value is not None:
             return str(value)
@@ -470,6 +499,8 @@ def _canonical_url(topic: dict[str, Any]) -> str | None:
     slug = _string_or_none(topic.get("slug"))
     item_id = _item_id(topic)
     if slug and item_id:
+        if "topicId" in topic:
+            return f"{BASE_URL}/discuss/post/{item_id}/{slug}/"
         return f"{BASE_URL}/discuss/interview-experience/{item_id}/{slug}"
     return None
 
@@ -483,6 +514,13 @@ def _snippet(topic: dict[str, Any]) -> str:
 
 
 def _author_name(topic: dict[str, Any]) -> str | None:
+    content_author = topic.get("contentAuthor")
+    if isinstance(content_author, dict):
+        return _string_or_none(
+            content_author.get("username")
+            or content_author.get("realName")
+            or content_author.get("userSlug")
+        )
     author = topic.get("author")
     if isinstance(author, dict):
         return _string_or_none(author.get("username") or author.get("realName"))
@@ -517,7 +555,7 @@ def _tags(topic: dict[str, Any]) -> list[str]:
     tags: list[str] = []
     for tag in raw_tags:
         if isinstance(tag, dict):
-            value = _string_or_none(tag.get("name") or tag.get("slug"))
+            value = _string_or_none(tag.get("nameTranslated") or tag.get("name") or tag.get("slug"))
         else:
             value = _string_or_none(tag)
         if value:

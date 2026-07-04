@@ -1,0 +1,71 @@
+{
+  "data": {
+    "qaQuestionList": {
+      "totalNum": 2,
+      "pageSize": 50,
+      "nodes": [
+        {
+          "topicId": "3989710",
+          "uuid": "59wC35",
+          "slug": "backend-interview-prep-roadmap",
+          "title": "Backend interview prep roadmap",
+          "summary": "Asked how to prepare for backend interviews with system design, SQL, and project discussion.",
+          "hitCount": 242,
+          "numAnswers": 2,
+          "createdAt": "2026-06-30T03:08:14.527033+00:00",
+          "tags": [
+            {
+              "name": "Interview",
+              "nameTranslated": "求职面试",
+              "slug": "interview",
+              "tagType": "ADDITIONAL_TOPIC"
+            },
+            {
+              "name": "Backend",
+              "nameTranslated": "",
+              "slug": "backend",
+              "tagType": "ADDITIONAL_TOPIC"
+            }
+          ],
+          "contentAuthor": {
+            "username": "candidate_cn",
+            "userSlug": "candidate-cn",
+            "realName": "Candidate CN"
+          }
+        },
+        {
+          "topicId": "3980406",
+          "uuid": "1WopIn",
+          "slug": "ai-backend-career-review",
+          "title": "AI backend career review",
+          "summary": "Discusses AI project experience, computer architecture, and interview direction choices.",
+          "hitCount": 2069,
+          "numAnswers": 15,
+          "createdAt": "2026-06-07T07:14:12.593333+00:00",
+          "tags": [
+            {
+              "name": "Tech",
+              "nameTranslated": "技术交流",
+              "slug": "tech",
+              "tagType": "ADDITIONAL_TOPIC"
+            }
+          ],
+          "contentAuthor": {
+            "username": "candidate_ai",
+            "userSlug": "candidate-ai",
+            "realName": "Candidate AI"
+          }
+        },
+        {
+          "topicId": "1",
+          "slug": "paid-course",
+          "title": "Paid DSA course",
+          "summary": "Discount bootcamp and guaranteed offer.",
+          "contentAuthor": {
+            "username": "marketer"
+          }
+        }
+      ]
+    }
+  }
+}

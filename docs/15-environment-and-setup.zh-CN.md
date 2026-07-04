@@ -200,6 +200,21 @@ x-csrftoken: ...
 
 推荐从浏览器 DevTools 的 Network 面板中选择一次 LeetCode China GraphQL discuss 请求，复制必要请求头到 `leetcode.headers`。通常 cookie 之外还需要 CSRF 相关头；以浏览器真实请求为准。
 
+当前 live healthcheck 使用 LeetCode China 讨论区 GraphQL：
+
+```text
+POST https://leetcode.cn/graphql/
+operationName: discussPostItems
+```
+
+推荐使用 CLI 辅助导出：
+
+```powershell
+uv run job-intel browser-login-export leetcode
+```
+
+该命令会打开 LeetCode China 登录页，等待 `globalData.userStatus.isSignedIn = true` 后，再跳转讨论区并捕获 `/graphql/` 请求头。`gr_user_id` 等分析 cookie 不代表已登录；如果超时未确认登录，命令不会导出 headers。
+
 也可以用环境变量临时提供：
 
 ```powershell

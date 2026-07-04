@@ -29,6 +29,7 @@
 - Search endpoint/path:
   - Public Discuss pages expose topics under `/discuss/`.
   - GraphQL-like topic/search payloads are commonly observed, but must be treated as unofficial and unstable.
+  - Current observed China Discuss list request is `POST https://leetcode.cn/graphql/` with `operationName = discussPostItems`, returning `qaQuestionList.nodes`; this replaces the earlier `ugcArticleDiscussionArticles` shape for live healthcheck.
 - Detail fetch:
   - Detail content is required for round/question extraction.
   - Search/list results should be discovery candidates only.
@@ -131,6 +132,7 @@
   - Without cookie/header config, reports `degraded` and does not attempt live search.
   - With config, performs a low-limit GraphQL-like Discuss search for connector readiness.
   - Maps auth, rate limit, timeout, server, and schema failures into explicit connector health messages.
+  - Browser login export confirms `globalData.userStatus.isSignedIn = true`; analytics cookies alone are not accepted as login.
 - Boundary:
   - Healthcheck proves only current session/search reachability.
   - It does not bypass captcha, solve login, or persist browser/session state.

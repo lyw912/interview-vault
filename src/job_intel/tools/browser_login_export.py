@@ -46,10 +46,10 @@ TARGETS = {
         url="https://leetcode.cn/accounts/login/",
         output_file="leetcode.headers",
         request_output_file="leetcode.request.json",
-        referer="https://leetcode.cn/discuss/interview-experience",
+        referer="https://leetcode.cn/discuss/",
         cookie_domains=(".leetcode.cn", "leetcode.cn"),
         capture_url_part="/graphql",
-        after_login_url="https://leetcode.cn/discuss/interview-experience",
+        after_login_url="https://leetcode.cn/discuss/",
     ),
 }
 
@@ -105,12 +105,21 @@ async def export_login_headers(
         print(f"Log in manually. Export will start after login cookies appear or {wait_seconds}s.")
         deadline = time.monotonic() + wait_seconds
         cookie_header = ""
+        login_confirmed = False
         while time.monotonic() < deadline:
             cookies = await context.cookies()
             cookie_header = _cookie_header(cookies, target.cookie_domains)
-            if await _login_confirmed(target.name, context, cookies):
+            if await _login_confirmed(target.name, context, page, cookies):
+                login_confirmed = True
                 break
             await asyncio.sleep(2)
+        if not login_confirmed:
+            await browser.close()
+            msg = (
+                f"Login was not confirmed for {target.name} within {wait_seconds}s; "
+                "no headers were exported."
+            )
+            raise RuntimeError(msg)
         if target.after_login_url:
             await page.goto(target.after_login_url, wait_until="domcontentloaded")
             await asyncio.sleep(5)
@@ -183,7 +192,7 @@ def _has_login_cookie(target_name: str, cookies: Sequence[Mapping[str, object]])
     expected_by_target = {
         "zhihu": {"z_c0"},
         "nowcoder": {"NOWCODERUID", "NOWCODERCLINETID", "NOWCODER_SESSION"},
-        "leetcode": {"LEETCODE_SESSION", "gr_user_id"},
+        "leetcode": {"LEETCODE_SESSION"},
     }
     expected = expected_by_target[target_name]
     names = {str(cookie.get("name") or "") for cookie in cookies}
@@ -193,10 +202,13 @@ def _has_login_cookie(target_name: str, cookies: Sequence[Mapping[str, object]])
 async def _login_confirmed(
     target_name: str,
     context: object,
+    page: object,
     cookies: Sequence[Mapping[str, object]],
 ) -> bool:
     if target_name == "nowcoder":
         return await _nowcoder_login_confirmed(context)
+    if target_name == "leetcode":
+        return await _leetcode_login_confirmed(page)
     return _has_login_cookie(target_name, cookies)
 
 
@@ -213,6 +225,43 @@ async def _nowcoder_login_confirmed(context: object) -> bool:
     if not isinstance(payload, dict):
         return False
     return payload.get("code") == 0 and isinstance(payload.get("data"), dict)
+
+
+async def _leetcode_login_confirmed(page: object) -> bool:
+    try:
+        payload = await page.evaluate(  # type: ignore[attr-defined]
+            """async () => {
+                const response = await fetch('/graphql/', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                        operationName: 'globalData',
+                        variables: {},
+                        query: [
+                            'query globalData {',
+                            'userStatus { isSignedIn username realName userSlug }',
+                            '}'
+                        ].join(' ')
+                    })
+                });
+                if (response.status !== 200) {
+                    return null;
+                }
+                return await response.json();
+            }"""
+        )
+    except Exception:
+        return False
+    if not isinstance(payload, dict):
+        return False
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return False
+    user_status = data.get("userStatus")
+    if not isinstance(user_status, dict):
+        return False
+    return user_status.get("isSignedIn") is True
 
 
 def _cookie_header(cookies: Sequence[Mapping[str, object]], domains: tuple[str, ...]) -> str:
